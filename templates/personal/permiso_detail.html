@@ -111,6 +111,9 @@
                         <a href="{% url 'permiso_list' %}" class="btn btn-outline-secondary btn-sm">
                             Volver al Listado
                         </a>
+                        {% if permiso.estado == 'aprobado' %}
+                        {% include 'documentos/_boton_memo.html' with origen='permiso' pk=permiso.pk clase='btn btn-outline-primary btn-sm' %}
+                        {% endif %}
                         {% if permiso.estado == 'pendiente' %}
                         <a href="{% url 'permiso_update' permiso.pk %}" class="btn btn-outline-warning btn-sm">
                             Editar Solicitud

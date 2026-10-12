@@ -93,6 +93,7 @@
                         <a href="{% url 'felicitacion_update' felicitacion.pk %}" class="btn btn-warning">
                             ✏️ Editar Felicitación
                         </a>
+                        {% include 'documentos/_boton_memo.html' with origen='felicitacion' pk=felicitacion.pk clase='btn btn-primary' %}
                         <a href="{% url 'kardex_create' felicitacion.personal.pk %}" class="btn btn-info">
                             📒 Agregar al Kardex
                         </a>

@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     'personal',
     'reportes.apps.ReportesConfig',
     'autoregistro',
+    'documentos',
 ]
 
 MIDDLEWARE = [
@@ -126,3 +127,15 @@ LOGOUT_REDIRECT_URL = 'login'
 
 CRISPY_ALLOWED_TEMPLATE_PACKS = 'bootstrap5'
 CRISPY_TEMPLATE_PACK = 'bootstrap5'
+
+# ── Documentos oficiales (memorándums con QR) ─────────────────────
+# URL pública del sistema, SIN barra final. Es la que queda grabada en el QR impreso.
+# En producción debe ser la dirección real (ej. https://sistema.onrender.com).
+SITE_URL = os.environ.get('SITE_URL', '')
+DOCUMENTOS_FORMATO = 'oficio'            # 'oficio' (2 copias por hoja) o 'carta' (1 copia)
+DOCUMENTOS_CIUDAD = 'Potosí'             # se usa si la Unidad no tiene ciudad
+DOCUMENTOS_SECCION = 'Secc. Stria. Gral.'
+DOCUMENTOS_LEMA = 'DISCIPLINA, VALOR Y VOCACIÓN DE SERVICIO'
+# Clave para firmar (HMAC) cada documento. Si no se define se usa SECRET_KEY.
+# Si esta clave cambia, los documentos ya emitidos dejan de verificar.
+DOCUMENTOS_SELLO_KEY = os.environ.get('DOCUMENTOS_SELLO_KEY', '')

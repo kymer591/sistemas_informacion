@@ -87,6 +87,7 @@
                     <a href="{% url 'destino_personal_list' destino.personal.pk %}" class="btn btn-sm btn-secondary">
                         Volver a Destinos del Personal
                     </a>
+                    {% include 'documentos/_boton_memo.html' with origen='destino' pk=destino.pk clase='btn btn-sm btn-primary' %}
                     {% if user.puede_editar %}
                     <a href="{% url 'destino_update' destino.pk %}" class="btn btn-sm btn-warning">
                         Editar Destino

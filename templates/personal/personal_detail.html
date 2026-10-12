@@ -189,6 +189,7 @@
                         Agregar Destino
                     </a>
                     {% endif %}
+                    {% include 'documentos/_boton_memo.html' with origen='personal' pk=persona.pk clase='btn btn-sm btn-outline-primary' %}
                     {% if user.puede_crear and not persona.baja and not persona.fallecimiento %}
                     <a href="{% url 'baja_create' persona.pk %}" class="btn btn-sm btn-outline-danger">
                         Registrar Baja
@@ -232,6 +233,9 @@
             </div>
             {% endif %}{% endfor %}
             {% endwith %}
+            {% if user.puede_crear %}
+            {% include 'documentos/_panel_perfil.html' %}
+            {% endif %}
 
         </div>
     </div>

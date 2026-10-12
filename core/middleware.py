@@ -16,6 +16,7 @@ class CheckActiveUserMiddleware:
                 '/admin/',
                 '/static/',
                 '/autoregistro/completar/',
+                '/verificar/',
             ]
 
             if not any(request.path.startswith(p) for p in excluded):

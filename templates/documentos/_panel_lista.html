@@ -1,0 +1,49 @@
+<div class="mb-3">
+    <div class="fw-bold small text-uppercase text-muted mb-1">Emitir un memorándum</div>
+    <table class="table table-sm align-middle mb-0">
+        <tbody>
+        {% for r in registros %}
+            <tr>
+                <td>
+                    <strong>{{ r.tipo }}</strong><br>
+                    <span class="small text-muted">{{ r.detalle }}</span>
+                </td>
+                <td class="text-nowrap small">{{ r.fecha|date:"d/m/Y"|default:"—" }}</td>
+                <td class="text-end text-nowrap">
+                    {% if r.ya_emitidos %}<span class="badge bg-success me-1" title="Ya hay documentos vigentes de este registro">{{ r.ya_emitidos }} emitido{{ r.ya_emitidos|pluralize }}</span>{% endif %}
+                    <button type="button" class="btn btn-sm btn-primary"
+                            data-docs-emitir="{% url 'documentos:preparar' r.origen r.pk %}?modal=1">
+                        {% if r.ya_emitidos %}Emitir otro{% else %}Emitir{% endif %}
+                    </button>
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td class="text-muted small">Este personal aún no tiene registros que generen memorándum (permisos aprobados, destinos, sanciones, felicitaciones, baja o cargo).</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div>
+    <div class="fw-bold small text-uppercase text-muted mb-1">Emitidos</div>
+    <table class="table table-sm align-middle mb-0">
+        <tbody>
+        {% for d in docs %}
+            <tr>
+                <td><strong>{{ d.numero_formateado }}</strong><br><span class="small text-muted">{{ d.get_tipo_display }}</span></td>
+                <td class="small">{{ d.contenido.fecha_texto }}<br><code>{{ d.codigo }}</code></td>
+                <td><span class="badge bg-{% if d.es_vigente %}success{% else %}secondary{% endif %}">{{ d.get_estado_display }}</span>
+                    {% if d.firma_pendiente %}<br><span class="badge bg-warning text-dark mt-1">Falta firma electrónica</span>
+                    {% elif d.firmado_electronicamente %}<br><span class="badge bg-primary mt-1">Firmado ✔</span>{% endif %}</td>
+                <td class="text-end text-nowrap">
+                    <button type="button" class="btn btn-sm btn-outline-primary"
+                            data-docs-ver="{% url 'documentos:vista' d.pk %}">Ver / Imprimir</button>
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td class="text-muted small">Todavía no se emitió ningún documento para esta persona.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <div class="text-end mt-2"><a href="{% url 'documentos:lista' %}" class="small">Ver listado general de documentos</a></div>
+</div>

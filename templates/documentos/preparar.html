@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block title %}Emitir memorándum - UTEPPI{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row g-3">
+        <div class="col-lg-8">
+            <div class="panel-card">
+                <div class="panel-header">Emitir memorándum — {{ tipo_label }}</div>
+                <div class="panel-body">
+                    {% include 'documentos/_form_modal.html' %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="panel-card">
+                <div class="panel-header">Ya emitidos para este registro</div>
+                <div class="panel-body">
+                    {% for d in previos %}
+                        <div class="mb-2">
+                            <a href="{% url 'documentos:detalle' d.pk %}">{{ d }}</a>
+                            <span class="badge bg-{% if d.es_vigente %}success{% else %}secondary{% endif %}">{{ d.get_estado_display }}</span>
+                            <div class="small text-muted">{{ d.fecha_emision|date:"d/m/Y H:i" }}</div>
+                        </div>
+                    {% empty %}
+                        <span class="text-muted small">Todavía no se emitió ninguno.</span>
+                    {% endfor %}
+                    {% if previos %}
+                    <hr>
+                    <div class="small text-muted">
+                        Para volver a imprimir uno ya emitido use su página: la reimpresión conserva el mismo
+                        número y el mismo QR. Emitir de nuevo crea un documento distinto.
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

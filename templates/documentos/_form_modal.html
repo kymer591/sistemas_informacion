@@ -1,0 +1,77 @@
+{% load crispy_forms_filters %}
+<p class="mb-2"><strong>{{ tipo_label }}</strong> — {{ personal.grado.abreviatura }} {{ personal.nombre_completo }}</p>
+
+<form method="post" id="formMemo"
+      action="{% url 'documentos:preparar' origen obj_pk %}{% if es_modal %}?modal=1{% endif %}">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+    <div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    {# 1 ── OBLIGATORIO: solo aparece si falta algún dato que el sistema no puede saber #}
+    {% if form.necesarios %}
+    <div class="border border-warning rounded p-3 mb-3" style="background:#fffbea">
+        <div class="fw-bold mb-2">⚠️ Complete estos datos para poder emitir</div>
+        {% for campo in form.necesarios %}{{ campo|as_crispy_field }}{% endfor %}
+    </div>
+    {% else %}
+    <div class="alert alert-success py-2 small mb-3">
+        ✅ No falta ningún dato: puede emitir directamente. Revise el texto si lo desea.
+    </div>
+    {% endif %}
+
+    {# 2 ── TEXTO: ya redactado; editarlo es opcional #}
+    <div class="mb-3">
+        {{ form.cuerpo|as_crispy_field }}
+        {% if form.pendientes %}
+        <div class="form-text">No borre las marcas <code>[[...]]</code>: se reemplazan con lo que escriba arriba.</div>
+        {% endif %}
+    </div>
+
+    {# 2b ── FIRMA: dos modalidades #}
+    <div class="mb-3">
+        <label class="form-label fw-bold">Firma</label>
+        {% for radio in form.firma_tipo %}
+        <div class="form-check">
+            {{ radio.tag }}
+            <label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+        </div>
+        {% endfor %}
+        {% for e in form.firma_tipo.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        <div class="form-text">
+            En blanco: queda el espacio para firmar a mano. Electrónica: firma el comandante de la unidad
+            (su nombre sale de su ficha, no se escribe) y el documento no se imprime hasta que firme.
+        </div>
+    </div>
+
+    {# 3 ── OPCIONAL: valores por defecto que casi nunca se cambian #}
+    <button type="button" class="btn btn-sm btn-outline-secondary mb-2"
+            data-bs-toggle="collapse" data-bs-target="#opcionesMemo">
+        ⚙️ Ajustes opcionales (fecha, N°, firma, lema…)
+    </button>
+    <div class="collapse {% if form.opcionales_con_error %}show{% endif %}" id="opcionesMemo">
+        <div class="border rounded p-3 mb-3 bg-light">
+            <div class="small text-muted mb-2">Ya vienen completados. Cámbielos solo si hace falta.</div>
+            <div class="row">
+                {% for campo in form.opcionales %}
+                <div class="col-md-6">{{ campo|as_crispy_field }}</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 mt-2">
+        <button type="submit" class="btn btn-primary">Emitir memorándum</button>
+        {% if es_modal %}
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        {% elif volver_pk %}
+        <a href="{% url volver_url volver_pk %}" class="btn btn-outline-secondary">Cancelar</a>
+        {% else %}
+        <a href="{% url volver_url %}" class="btn btn-outline-secondary">Cancelar</a>
+        {% endif %}
+    </div>
+    <div class="small text-muted mt-2">
+        Al emitir se asigna el número correlativo y un código QR único; el contenido queda guardado y ya no cambia.
+    </div>
+</form>

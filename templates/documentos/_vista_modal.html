@@ -1,0 +1,24 @@
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <div>
+        <strong>{{ doc }}</strong> — {{ doc.get_tipo_display }}
+        <span class="badge bg-{% if doc.es_vigente %}success{% else %}secondary{% endif %}">{{ doc.get_estado_display }}</span>
+        {% if doc.firmado_electronicamente %}<span class="badge bg-primary">Firmado electrónicamente</span>{% endif %}
+        {% if doc.firma_tipo == 'manuscrita' %}<span class="badge bg-light text-dark border">Firma en blanco</span>{% endif %}<br>
+        <span class="small text-muted">Código de verificación: <code>{{ doc.codigo }}</code></span>
+    </div>
+    {% if integro and not doc.firma_pendiente %}
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-primary btn-sm"
+                data-docs-print="{% url 'documentos:pdf' doc.pk %}">🖨️ Imprimir</button>
+        <a href="{% url 'documentos:pdf' doc.pk %}" target="_blank" class="btn btn-outline-secondary btn-sm">Abrir PDF</a>
+    </div>
+    {% endif %}
+</div>
+
+{% include 'documentos/_firma_form.html' %}
+
+{% if integro %}
+<iframe src="{% url 'documentos:pdf' doc.pk %}?vista=1" style="width:100%;height:68vh;border:1px solid #dee2e6"></iframe>
+{% else %}
+<div class="alert alert-danger">⚠️ El contenido guardado no coincide con su sello: el registro fue modificado. No se puede imprimir.</div>
+{% endif %}

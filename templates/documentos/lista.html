@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+
+{% block title %}Documentos emitidos - UTEPPI{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="page-header">
+        <h4 class="mb-0">Documentos oficiales emitidos</h4>
+    </div>
+
+    {% if solo_firmante %}
+    <div class="alert alert-info py-2">Estos documentos esperan su firma electrónica. Ábralos para revisarlos y firmar.</div>
+    {% else %}
+    <div class="panel-card mb-3">
+        <div class="panel-body">
+            <form method="get" class="row g-2">
+                <div class="col-md-4">
+                    <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="Nombre, N° o código de verificación">
+                </div>
+                <div class="col-md-3">
+                    <select name="tipo" class="form-select">
+                        <option value="">Todos los tipos</option>
+                        {% for v, l in tipos %}<option value="{{ v }}" {% if v == tipo_sel %}selected{% endif %}>{{ l }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select name="estado" class="form-select">
+                        <option value="">Todos</option>
+                        {% for v, l in estados %}<option value="{{ v }}" {% if v == estado_sel %}selected{% endif %}>{{ l }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-1">
+                    <input type="text" name="gestion" value="{{ gestion_sel }}" class="form-control" placeholder="Año">
+                </div>
+                <div class="col-md-2 d-grid"><button class="btn btn-primary">Filtrar</button></div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="panel-card">
+        <div class="panel-body p-0">
+            <table class="table summary-table table-hover mb-0">
+                <thead>
+                    <tr><th>N°</th><th>Tipo</th><th>Destinatario</th><th>Fecha</th><th>Código</th><th>Estado</th><th></th></tr>
+                </thead>
+                <tbody>
+                    {% for d in page %}
+                    <tr>
+                        <td>{{ d.numero_formateado }}</td>
+                        <td>{{ d.get_tipo_display }}</td>
+                        <td>{{ d.destinatario_texto }}</td>
+                        <td>{{ d.contenido.fecha_texto }}</td>
+                        <td><code>{{ d.codigo }}</code></td>
+                        <td><span class="badge bg-{% if d.es_vigente %}success{% else %}secondary{% endif %}">{{ d.get_estado_display }}</span></td>
+                        <td><a href="{% url 'documentos:detalle' d.pk %}" class="btn btn-sm btn-outline-primary">Abrir</a></td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="7" class="text-center text-muted py-4">No hay documentos emitidos.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if page.has_other_pages %}
+    <nav class="mt-3">
+        <ul class="pagination">
+            {% if page.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page.previous_page_number }}&q={{ q }}&tipo={{ tipo_sel }}&estado={{ estado_sel }}&gestion={{ gestion_sel }}">Anterior</a></li>{% endif %}
+            <li class="page-item disabled"><span class="page-link">{{ page.number }} / {{ page.paginator.num_pages }}</span></li>
+            {% if page.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page.next_page_number }}&q={{ q }}&tipo={{ tipo_sel }}&estado={{ estado_sel }}&gestion={{ gestion_sel }}">Siguiente</a></li>{% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}

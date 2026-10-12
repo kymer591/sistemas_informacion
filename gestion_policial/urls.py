@@ -16,6 +16,7 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path, include
 from django.contrib.auth.views import LogoutView
+from documentos import views as documentos_views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -25,4 +26,8 @@ urlpatterns = [
     path('logout/', LogoutView.as_view(), name='logout'),
     path('reportes/', include('reportes.urls')),
     path('autoregistro/', include('autoregistro.urls')),
+    path('documentos/', include('documentos.urls')),
+    # Verificación pública (destino del QR): no requiere iniciar sesión
+    path('verificar/', documentos_views.verificar, name='verificar_documento'),
+    path('verificar/<str:codigo>/', documentos_views.verificar, name='verificar_documento'),
 ]

@@ -1,0 +1,101 @@
+{# Panel de documentos oficiales dentro del perfil. Requiere la variable `persona`. #}
+<div class="panel-card mb-3">
+    <div class="panel-header">Documentos oficiales (memorándums con QR)</div>
+    <div class="panel-body">
+        <div id="docsPanel" data-url="{% url 'documentos:panel' persona.pk %}">
+            <span class="text-muted small">Cargando…</span>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="docsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="docsModalTitle">Documento</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="docsModalBody"></div>
+        </div>
+    </div>
+</div>
+<iframe id="docsPrintFrame" title="impresión" style="position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0"></iframe>
+
+<script>
+(function () {
+    const panel = document.getElementById('docsPanel');
+    const modalEl = document.getElementById('docsModal');
+    const body = document.getElementById('docsModalBody');
+    const title = document.getElementById('docsModalTitle');
+    const printFrame = document.getElementById('docsPrintFrame');
+    const AJAX = {'X-Requested-With': 'XMLHttpRequest'};
+
+    function cargarPanel() {
+        fetch(panel.dataset.url, {headers: AJAX})
+            .then(r => r.text()).then(h => { panel.innerHTML = h; })
+            .catch(() => { panel.textContent = 'No se pudo cargar el panel de documentos.'; });
+    }
+    function abrir(url, t) {
+        title.textContent = t;
+        body.innerHTML = '<div class="text-center text-muted py-5">Cargando…</div>';
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        return fetch(url, {headers: AJAX}).then(r => r.text()).then(h => { body.innerHTML = h; });
+    }
+
+    document.addEventListener('click', function (e) {
+        const em = e.target.closest('[data-docs-emitir]');
+        if (em) { abrir(em.dataset.docsEmitir, 'Emitir memorándum'); return; }
+        const ver = e.target.closest('[data-docs-ver]');
+        if (ver) { abrir(ver.dataset.docsVer, 'Documento emitido'); return; }
+        const pr = e.target.closest('[data-docs-print]');
+        if (pr) {
+            // carga el PDF en un marco oculto y abre el diálogo de impresión del navegador
+            printFrame.onload = function () {
+                try { printFrame.contentWindow.focus(); printFrame.contentWindow.print(); }
+                catch (err) { window.open(pr.dataset.docsPrint, '_blank'); }
+            };
+            printFrame.src = pr.dataset.docsPrint;
+        }
+    });
+
+    body.addEventListener('submit', function (e) {
+        const ff = e.target.closest('#formFirma');
+        if (ff) {                                   // firma electrónica dentro de la ventana
+            e.preventDefault();
+            fetch(ff.action, {method: 'POST', body: new FormData(ff), headers: AJAX})
+                .then(r => r.json())
+                .then(j => {
+                    if (j.ok) {
+                        cargarPanel();
+                        return fetch(j.vista_url, {headers: AJAX}).then(r => r.text()).then(h => { body.innerHTML = h; });
+                    }
+                    const err = ff.querySelector('[data-firma-error]');
+                    err.textContent = j.error || 'No se pudo firmar.';
+                    err.classList.remove('d-none');
+                })
+                .catch(() => alert('No se pudo firmar. Intente de nuevo.'));
+            return;
+        }
+        const f = e.target.closest('#formMemo');
+        if (!f) return;
+        e.preventDefault();
+        const btn = f.querySelector('[type=submit]');
+        btn.disabled = true;
+        fetch(f.action, {method: 'POST', body: new FormData(f), headers: AJAX})
+            .then(r => (r.headers.get('content-type') || '').includes('json')
+                ? r.json().then(j => ({json: j})) : r.text().then(h => ({html: h})))
+            .then(res => {
+                if (res.json && res.json.ok) {
+                    title.textContent = 'Memorándum ' + res.json.numero + ' emitido';
+                    cargarPanel();
+                    return fetch(res.json.vista_url, {headers: AJAX}).then(r => r.text()).then(h => { body.innerHTML = h; });
+                }
+                body.innerHTML = res.html;      // formulario con los avisos de error
+            })
+            .catch(() => { btn.disabled = false; alert('No se pudo emitir el documento. Intente de nuevo.'); });
+    });
+
+    modalEl.addEventListener('hidden.bs.modal', function () { body.innerHTML = ''; });
+    cargarPanel();
+})();
+</script>

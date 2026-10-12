@@ -1,0 +1,25 @@
+{# Firma electrónica pendiente: formulario para el firmante o aviso para el resto. Requiere `doc` y `puede_firmar`. #}
+{% if doc.firma_pendiente and doc.es_vigente %}
+    {% if puede_firmar %}
+    <form method="post" id="formFirma" action="{% url 'documentos:firmar' doc.pk %}"
+          class="border border-warning rounded p-3 mb-3" style="background:#fffbea">
+        {% csrf_token %}
+        <div class="fw-bold mb-1">✍️ Este documento espera su firma electrónica</div>
+        <div class="small mb-2">
+            Al firmar se registra su identidad, la fecha y hora, y un sello que queda unido al documento.
+            Confirme su contraseña.
+        </div>
+        <div class="input-group">
+            <input type="password" name="password" class="form-control" placeholder="Su contraseña"
+                   required autocomplete="current-password">
+            <button class="btn btn-warning" type="submit">Firmar electrónicamente</button>
+        </div>
+        <div class="text-danger small mt-1 d-none" data-firma-error></div>
+    </form>
+    {% else %}
+    <div class="alert alert-warning py-2 small">
+        ⏳ Pendiente de la firma electrónica de <strong>{{ doc.contenido.firmante.nombre }}</strong>.
+        No se puede imprimir hasta que firme.
+    </div>
+    {% endif %}
+{% endif %}

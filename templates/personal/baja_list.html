@@ -17,6 +17,7 @@
                         <th>Fecha Baja</th>
                         <th>Resolución TDS</th>
                         <th>Autoridad</th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -31,9 +32,10 @@
                         <td>{{ baja.fecha_baja }}</td>
                         <td>{{ baja.resolucion_tds|default:"—" }}</td>
                         <td>{{ baja.autoridad_firma|default:"—" }}</td>
+                        <td>{% include 'documentos/_boton_memo.html' with origen='baja' pk=baja.pk %}</td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="5" class="text-center text-muted py-4">Sin novedad</td></tr>
+                    <tr><td colspan="6" class="text-center text-muted py-4">Sin novedad</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

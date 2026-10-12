@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Verificación de documento oficial</title>
+    <style>
+        body { font-family: Arial, Helvetica, sans-serif; background:#f2f4f7; margin:0; color:#1f2933; }
+        .wrap { max-width: 640px; margin: 0 auto; padding: 16px; }
+        h1 { font-size: 1.1rem; text-align:center; margin: 18px 0 4px; letter-spacing:.5px; }
+        .sub { text-align:center; color:#6b7280; font-size:.85rem; margin-bottom: 16px; }
+        .card { background:#fff; border-radius:10px; padding:18px; box-shadow:0 1px 4px rgba(0,0,0,.12); margin-bottom:14px; }
+        .estado { border-radius:10px; padding:16px; text-align:center; font-weight:bold; font-size:1.1rem; margin-bottom:14px; }
+        .valido  { background:#e6f6ec; color:#14532d; border:2px solid #22c55e; }
+        .anulado { background:#fff4e5; color:#7c2d12; border:2px solid #f59e0b; }
+        .malo    { background:#fdeaea; color:#7f1d1d; border:2px solid #ef4444; }
+        dl { margin:0; } dt { font-size:.75rem; color:#6b7280; text-transform:uppercase; margin-top:10px; }
+        dd { margin:2px 0 0; font-size:1rem; }
+        .cuerpo p { margin: 0 0 8px; text-align: justify; font-size:.92rem; }
+        input[type=text]{ width:100%; box-sizing:border-box; padding:10px; font-size:1rem; border:1px solid #cbd2d9; border-radius:6px; }
+        button { margin-top:10px; width:100%; padding:10px; font-size:1rem; border:0; border-radius:6px; background:#1d4ed8; color:#fff; }
+        .nota { font-size:.8rem; color:#6b7280; text-align:center; }
+        code { background:#eef1f5; padding:1px 5px; border-radius:4px; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <h1>VERIFICACIÓN DE DOCUMENTO OFICIAL</h1>
+    <div class="sub">Policía Boliviana</div>
+
+    {% if resultado == 'valido' %}
+        <div class="estado valido">✔ DOCUMENTO AUTÉNTICO Y VIGENTE</div>
+    {% elif resultado == 'sin_firma' %}
+        <div class="estado anulado">⏳ DOCUMENTO EMITIDO, PENDIENTE DE FIRMA ELECTRÓNICA<br><span style="font-weight:normal;font-size:.9rem">Todavía no tiene validez: el firmante aún no lo firmó.</span></div>
+    {% elif resultado == 'anulado' %}
+        <div class="estado anulado">⚠ DOCUMENTO ANULADO<br><span style="font-weight:normal;font-size:.9rem">Fue emitido por el sistema, pero ya no tiene validez.</span></div>
+    {% elif resultado == 'alterado' %}
+        <div class="estado malo">✖ ALERTA: EL REGISTRO NO ES CONFIABLE<br><span style="font-weight:normal;font-size:.9rem">El contenido guardado no coincide con su sello. No acepte este documento y avise a la unidad emisora.</span></div>
+    {% elif resultado == 'no_existe' %}
+        <div class="estado malo">✖ NO SE ENCONTRÓ NINGÚN DOCUMENTO CON ESE CÓDIGO<br><span style="font-weight:normal;font-size:.9rem">Revise que lo haya escrito bien. Si el QR del papel lleva a esta pantalla, el documento no es auténtico.</span></div>
+    {% elif resultado == 'bloqueado' %}
+        <div class="estado malo">Demasiados intentos fallidos. Espere unos minutos e intente de nuevo.</div>
+    {% endif %}
+
+    {% if doc and resultado != 'alterado' %}
+    <div class="card">
+        <dl>
+            <dt>Documento</dt><dd>Memorándum N° {{ doc.numero_formateado }} — {{ doc.get_tipo_display }}</dd>
+            <dt>Unidad emisora</dt><dd>{{ doc.unidad.nombre }}</dd>
+            <dt>Fecha del documento</dt><dd>{{ datos.fecha }}</dd>
+            <dt>Dirigido a</dt><dd>{{ datos.destinatario }}</dd>
+            <dt>Referencia</dt><dd>{{ datos.referencia }}</dd>
+            <dt>Firmado por</dt><dd>{{ datos.firmante.nombre }}<br><small>{{ datos.firmante.cargo|linebreaksbr }}</small></dd>
+            <dt>Firma</dt><dd>{{ datos.firma }}</dd>
+            <dt>Código</dt><dd><code>{{ doc.codigo }}</code></dd>
+        </dl>
+    </div>
+    {% if datos.parrafos %}
+    <div class="card cuerpo">
+        <dl><dt>Texto del documento</dt></dl>
+        {% for p in datos.parrafos %}<p>{{ p }}</p>{% endfor %}
+    </div>
+    {% endif %}
+    <p class="nota">Compare estos datos con el documento impreso. Si no coinciden, el papel no es auténtico.</p>
+    {% endif %}
+
+    <div class="card">
+        <form method="get" action="{% url 'verificar_documento' %}">
+            <label for="codigo"><strong>Verificar otro documento</strong></label><br>
+            <input type="text" id="codigo" name="codigo" placeholder="Código, ej. K7QM-3XWP-9RTD" autocomplete="off">
+            <button type="submit">Verificar</button>
+        </form>
+    </div>
+</div>
+</body>
+</html>

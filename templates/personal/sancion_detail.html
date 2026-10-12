@@ -114,6 +114,7 @@
                         <a href="{% url 'sancion_update' sancion.pk %}" class="btn btn-warning">
                             ✏️ Editar Sanción
                         </a>
+                        {% include 'documentos/_boton_memo.html' with origen='sancion' pk=sancion.pk clase='btn btn-primary' %}
                         <a href="{% url 'kardex_create' sancion.personal.pk %}" class="btn btn-info">
                             📒 Agregar al Kardex
                         </a>

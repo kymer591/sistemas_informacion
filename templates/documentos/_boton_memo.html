@@ -1,0 +1,6 @@
+{# Uso: {% include 'documentos/_boton_memo.html' with origen='permiso' pk=permiso.pk clase='btn btn-outline-primary btn-sm' %} #}
+{% if user.puede_crear %}
+<a href="{% url 'documentos:preparar' origen pk %}" class="{{ clase|default:'btn btn-sm btn-outline-primary' }}">
+    📄 Memorándum con QR
+</a>
+{% endif %}
