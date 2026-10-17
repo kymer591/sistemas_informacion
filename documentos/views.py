@@ -18,9 +18,9 @@ from personal.models import (BajaPersonal, DestinoPolicial, FelicitacionAplicada
                              PermisoLicencia, PersonalPolicial, SancionAplicada)
 from reportes.utils import get_ip, registrar_log
 
-from . import pdf, seguridad, servicios, tipos
+from . import firmas, pdf, seguridad, servicios, tipos
 from .forms import MemoForm
-from .models import DocumentoOficial
+from .models import DocumentoOficial, FirmaFirmante
 
 # clave de URL -> (modelo, ruta de regreso)
 ORIGENES = {
@@ -73,7 +73,8 @@ def preparar(request, origen, pk):
 
     es_modal = request.GET.get('modal') == '1'      # se pide desde el perfil, dentro de una ventana emergente
     inicial, pendientes, firmante_faltante = servicios.preparar_formulario(tipo, obj, personal, request.user)
-    opciones = {'pendientes': pendientes, 'firmante_faltante': firmante_faltante}
+    opciones = {'pendientes': pendientes, 'firmante_faltante': firmante_faltante,
+                'puede_aplicar': _puede_emitir(request.user)}
 
     if request.method == 'POST':
         form = MemoForm(request.POST, **opciones)
@@ -87,6 +88,12 @@ def preparar(request, origen, pk):
                 registrar_log(request, 'CREAR', 'reportes',
                               f'Emitió {doc} ({doc.get_tipo_display()}) para {doc.destinatario_texto} — código {doc.codigo}',
                               objeto=doc)
+                if (doc.firma_tipo == 'electronica' and _puede_emitir(request.user)
+                        and form.cleaned_data.get('aplicar_ahora')):
+                    servicios.firmar_documento(doc, request.user)      # quien emite aplica la firma ya cargada
+                    registrar_log(request, 'EDITAR', 'reportes',
+                                  f"Aplicó la firma electrónica de {doc.contenido['firmante']['nombre']} en {doc} "
+                                  '(por encargo del firmante)', objeto=doc)
                 if es_modal:
                     return JsonResponse({'ok': True, 'doc': doc.pk, 'numero': doc.numero_formateado,
                                          'vista_url': reverse('documentos:vista', args=[doc.pk])})
@@ -98,7 +105,7 @@ def preparar(request, origen, pk):
     contexto = {
         'form': form, 'tipo_label': dict(DocumentoOficial.TIPO_CHOICES)[tipo],
         'personal': personal, 'previos': previos, 'es_modal': es_modal,
-        'origen': origen, 'obj_pk': obj.pk,
+        'origen': origen, 'obj_pk': obj.pk, 'firma_info': servicios.info_firma(request.user, personal),
         'volver_url': VOLVER[origen], 'volver_pk': None if origen == 'baja' else obj.pk,
     }
     if es_modal:
@@ -145,7 +152,11 @@ def panel_perfil(request, personal_pk):
     if baja:
         agregar('baja', baja, baja.get_tipo_baja_display(), baja.fecha_baja)
 
-    return render(request, 'documentos/_panel_lista.html', {'persona': p, 'docs': docs, 'registros': registros})
+    es_admin = request.user.es_administrador()
+    firma = FirmaFirmante.objects.filter(personal=p).first() if es_admin else None
+    return render(request, 'documentos/_panel_lista.html', {
+        'persona': p, 'docs': docs, 'registros': registros, 'es_admin': es_admin,
+        'firma': firma, 'solo_consulta': request.user.es_administrador()})
 
 
 @login_required
@@ -193,7 +204,14 @@ def lista(request):
     if gestion.isdigit():
         qs = qs.filter(gestion=int(gestion))
     page = Paginator(qs, 25).get_page(request.GET.get('page'))
+    es_admin = request.user.es_administrador() and not solo_firmante
+    firmas_cargadas = []
+    if es_admin:
+        firmas_cargadas = (FirmaFirmante.objects.select_related('personal__grado')
+                           .prefetch_related('personal__unidades_comandadas')
+                           .order_by('personal__apellido_paterno', 'personal__nombres'))
     return render(request, 'documentos/lista.html', {
+        'es_admin': es_admin, 'firmas_cargadas': firmas_cargadas,
         'page': page, 'q': q, 'tipo_sel': tipo, 'estado_sel': estado, 'gestion_sel': gestion,
         'tipos': DocumentoOficial.TIPO_CHOICES,
         'estados': list(DocumentoOficial.ESTADO_CHOICES) + [('por_firmar', 'Por firmar')],
@@ -237,7 +255,8 @@ def pdf_documento(request, pk):
 
     contenido = pdf.generar_pdf(
         doc.contenido, doc.codigo, doc.sello, servicios.url_verificacion(request, doc.codigo),
-        formato='carta', marca=marca, firma=firma,
+        formato=settings.DOCUMENTOS_FORMATO, marca=marca, firma=firma,
+        firma_imagen=bytes(doc.firma_png) if (firma and doc.firma_png) else None,
         escudo_path=str(escudo) if escudo.exists() else None,
         titulo=f'Memorándum {doc.numero_formateado}',
     )
@@ -247,6 +266,55 @@ def pdf_documento(request, pk):
         registrar_log(request, 'OTRO', 'reportes', f'Imprimió {doc} (código {doc.codigo})', objeto=doc)
     resp = HttpResponse(contenido, content_type='application/pdf')
     resp['Content-Disposition'] = f'inline; filename="memorandum_{doc.gestion}_{doc.numero:03d}.pdf"'
+    return resp
+
+
+# ══════════════════════════════════════════════════════════════════
+#  Imagen de la firma (solo administrador)
+# ══════════════════════════════════════════════════════════════════
+def _solo_admin_json(request):
+    return JsonResponse({'ok': False, 'error': 'Solo un administrador puede gestionar firmas.'}, status=403)
+
+
+@login_required
+@require_POST
+def subir_firma(request, personal_pk):
+    if not request.user.es_administrador():
+        return _solo_admin_json(request)
+    p = get_object_or_404(PersonalPolicial, pk=personal_pk)
+    archivo = request.FILES.get('imagen')
+    if not archivo:
+        return JsonResponse({'ok': False, 'error': 'Seleccione una imagen.'}, status=400)
+    try:
+        # Lee como máximo el límite permitido más un byte. Así un archivo grande no
+        # se carga completo en memoria antes de que normalizar_firma lo rechace.
+        png = firmas.normalizar_firma(archivo.read(firmas.MAX_BYTES + 1))
+    except ValueError as e:
+        return JsonResponse({'ok': False, 'error': str(e)}, status=400)
+    FirmaFirmante.objects.update_or_create(personal=p, defaults={'imagen_png': png, 'subido_por': request.user})
+    registrar_log(request, 'EDITAR', 'reportes', f'Cargó la imagen de firma de {p.grado.abreviatura} {p.nombre_completo()}', objeto=p)
+    return JsonResponse({'ok': True})
+
+
+@login_required
+@require_POST
+def quitar_firma(request, personal_pk):
+    if not request.user.es_administrador():
+        return _solo_admin_json(request)
+    p = get_object_or_404(PersonalPolicial, pk=personal_pk)
+    FirmaFirmante.objects.filter(personal=p).delete()
+    registrar_log(request, 'ELIMINAR', 'reportes', f'Quitó la imagen de firma de {p.grado.abreviatura} {p.nombre_completo()}', objeto=p)
+    return JsonResponse({'ok': True})
+
+
+@login_required
+def ver_firma(request, personal_pk):
+    """La imagen solo se muestra a administradores (no hay una URL pública de la firma)."""
+    if not request.user.es_administrador():
+        return HttpResponse(status=403)
+    f = get_object_or_404(FirmaFirmante, personal_id=personal_pk)
+    resp = HttpResponse(bytes(f.imagen_png), content_type='image/png')
+    resp['Cache-Control'] = 'private, no-store'
     return resp
 
 
@@ -339,7 +407,11 @@ def verificar(request, codigo=None):
             }
             if doc.firmado_electronicamente:
                 fecha = timezone.localtime(doc.fecha_firma).strftime('%d/%m/%Y %H:%M')
-                contexto['datos']['firma'] = f"Firma electrónica aplicada el {fecha} por {c['firmante']['nombre']}"
+                por_si_mismo = bool(doc.firmado_por and doc.firmado_por.personal_id
+                                    and doc.firmado_por.personal_id == c['firmante'].get('personal_id'))
+                contexto['datos']['firma'] = (
+                    f"Firma electrónica de {c['firmante']['nombre']} aplicada el {fecha}"
+                    + ('' if por_si_mismo else ', por la administración del sistema por encargo del firmante'))
             elif doc.firma_pendiente:
                 contexto['datos']['firma'] = 'Firma electrónica PENDIENTE: el firmante aún no la aplicó'
             else:

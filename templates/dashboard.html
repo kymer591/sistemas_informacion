@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}Dashboard - UTEPPI{% endblock %}
 
@@ -87,7 +88,6 @@
 <div class="container-fluid px-0">
 
     {{ personal_por_unidad|json_script:"data-personal-por-unidad" }}
-    {{ personal_por_grado|json_script:"data-personal-por-grado" }}
 
     <div class="dash-header">
         <h1>Dashboard del Sistema</h1>
@@ -134,7 +134,7 @@
     </div>
 
     <div class="row g-2 mb-2">
-        <div class="col-12 col-lg-6">
+        <div class="col-12 {% if user.es_administrador %}col-lg-12{% else %}col-lg-6{% endif %}">
             <div class="panel-card">
                 <div class="panel-header">Personal por Unidad</div>
                 <div class="panel-body">
@@ -148,20 +148,39 @@
                 </div>
             </div>
         </div>
-        <div class="col-12 col-lg-6">
+        {% if not user.es_administrador %}
+        <div class="col-12">
             <div class="panel-card">
-                <div class="panel-header">Personal por Grado</div>
-                <div class="panel-body">
-                    {% if personal_por_grado %}
-                    <div class="chart-wrap">
-                        <canvas id="chartGrado"></canvas>
+                <div class="panel-header">
+                    <span>Solicitudes del personal</span>
+                    <a href="{% url 'permiso_list' %}" class="btn btn-sm btn-outline-primary">Ver todas</a>
+                </div>
+                <div class="panel-body p-0">
+                    {% if solicitudes_recientes %}
+                    <div class="table-responsive">
+                        <table class="table summary-table mb-0">
+                            <thead><tr><th>Fecha</th><th>Personal</th><th>Solicitud</th><th>Periodo</th><th>Estado</th><th></th></tr></thead>
+                            <tbody>
+                                {% for solicitud in solicitudes_recientes %}
+                                <tr>
+                                    <td>{{ solicitud.fecha_solicitud|date:'d/m/Y H:i' }}</td>
+                                    <td>{{ solicitud.personal.nombre_completo }}</td>
+                                    <td>{{ solicitud.get_tipo_permiso_display }}</td>
+                                    <td>{{ solicitud.fecha_inicio|date:'d/m/Y' }} – {{ solicitud.fecha_fin|date:'d/m/Y' }}</td>
+                                    <td><span class="badge {% if solicitud.estado == 'pendiente' %}bg-warning text-dark{% elif solicitud.estado == 'aprobado' %}bg-success{% elif solicitud.estado == 'rechazado' %}bg-danger{% else %}bg-secondary{% endif %}">{{ solicitud.get_estado_display }}</span></td>
+                                    <td>{% if solicitud.estado == 'pendiente' %}<a href="{% url 'permiso_aprobar' solicitud.pk %}" class="btn btn-sm btn-outline-primary">Revisar</a>{% else %}<a href="{% url 'permiso_detail' solicitud.pk %}" class="btn btn-sm btn-outline-secondary">Ver</a>{% endif %}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
                     </div>
                     {% else %}
-                    <p class="text-muted text-center mb-0 py-4">No hay datos</p>
+                    <p class="text-muted text-center mb-0 py-4">Todavía no hay solicitudes.</p>
                     {% endif %}
                 </div>
             </div>
         </div>
+        {% endif %}
     </div>
 
     <div class="row g-2">
@@ -208,7 +227,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="{% static 'vendor/chartjs/chart.umd.min.js' %}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
 
@@ -239,50 +258,6 @@ document.addEventListener('DOMContentLoaded', function () {
                     scales: {
                         x: { beginAtZero: true, ticks: { precision: 0, font: { size: 10 } }, grid: { color: '#f0f1f4' } },
                         y: { ticks: { font: { size: 10 } }, grid: { display: false } }
-                    }
-                }
-            });
-        }
-    }
-
-    const gradoEl = document.getElementById('data-personal-por-grado');
-    if (gradoEl) {
-        const gradoRaw = JSON.parse(gradoEl.textContent);
-        let gradoLabels = gradoRaw.map(function (g) { return g.abreviatura; });
-        let gradoData = gradoRaw.map(function (g) { return g.total; });
-
-        if (gradoLabels.length > 6) {
-            const combined = gradoLabels
-                .map(function (label, i) { return { label: label, value: gradoData[i] }; })
-                .sort(function (a, b) { return b.value - a.value; });
-            const top = combined.slice(0, 6);
-            const resto = combined.slice(6).reduce(function (sum, item) { return sum + item.value; }, 0);
-            gradoLabels = top.map(function (item) { return item.label; });
-            gradoData = top.map(function (item) { return item.value; });
-            if (resto > 0) {
-                gradoLabels.push('Otros');
-                gradoData.push(resto);
-            }
-        }
-
-        const canvasGrado = document.getElementById('chartGrado');
-        if (canvasGrado) {
-            new Chart(canvasGrado, {
-                type: 'doughnut',
-                data: {
-                    labels: gradoLabels,
-                    datasets: [{
-                        data: gradoData,
-                        backgroundColor: ['#3b82f6', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#dc2626', '#64748b'],
-                        borderWidth: 2,
-                        borderColor: '#fff'
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { position: 'bottom', labels: { boxWidth: 10, padding: 10, font: { size: 10 } } }
                     }
                 }
             });

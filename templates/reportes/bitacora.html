@@ -14,8 +14,7 @@
             <span class="badge bg-secondary">{{ total_logs }} registros</span>
             <a href="{% url 'reportes:exportar_bitacora_pdf' %}{% if query_string %}?{{ query_string }}{% endif %}"
                class="btn btn-danger btn-sm"
-               target="_blank">
-                Exportar PDF
+               target="_blank"> Exportar PDF
             </a>
         </div>
     </div>
@@ -85,7 +84,7 @@
                 <div class="col-md-1 d-flex gap-1">
                     <button type="submit" class="btn btn-primary btn-sm w-100">Ir</button>
                     <a href="{% url 'reportes:bitacora' %}"
-                       class="btn btn-outline-secondary btn-sm">✖</a>
+                       class="btn btn-outline-secondary btn-sm"></a>
                 </div>
 
             </form>
@@ -94,9 +93,7 @@
 
     <div class="panel-card">
         <div class="panel-header">
-            <span>
-                Mostrando <strong>{{ page_obj.start_index }}–{{ page_obj.end_index }}</strong>
-                de <strong>{{ total_logs }}</strong> registros
+            <span> Mostrando <strong>{{ page_obj.start_index }}–{{ page_obj.end_index }}</strong> de <strong>{{ total_logs }}</strong> registros
             </span>
         </div>
 
@@ -143,8 +140,7 @@
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-4">
-                                No se encontraron registros.
+                            <td colspan="7" class="text-center text-muted py-4"> No se encontraron registros.
                             </td>
                         </tr>
                         {% endfor %}

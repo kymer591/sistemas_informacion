@@ -50,17 +50,24 @@ def sello_valido(codigo, hash_hex, sello):
     return hmac.compare_digest(calcular_sello(codigo, hash_hex), sello or '')
 
 
-def calcular_sello_firma(codigo, hash_hex, usuario_id, fecha):
+def sha256_bytes(datos):
+    return hashlib.sha256(bytes(datos)).hexdigest() if datos else ''
+
+
+def calcular_sello_firma(codigo, hash_hex, usuario_id, fecha, png_sha=''):
     """
     Sello de la firma electrónica: une el documento (codigo + hash), la identidad de quien
-    firmó (id de usuario) y el instante de la firma. Cambiar cualquiera de los tres lo invalida.
+    firmó, el instante de la firma y —si lleva— la imagen de la firma. Cambiar cualquiera lo invalida.
     """
     instante = fecha.astimezone(dt_timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-    msg = f'firma|{codigo}|{hash_hex}|{usuario_id}|{instante}'.encode('utf-8')
+    texto = f'firma|{codigo}|{hash_hex}|{usuario_id}|{instante}'
+    if png_sha:
+        texto += f'|{png_sha}'
+    msg = texto.encode('utf-8')
     return hmac.new(_clave(), msg, hashlib.sha256).hexdigest()[:16].upper()
 
 
-def firma_valida(codigo, hash_hex, usuario_id, fecha, sello):
+def firma_valida(codigo, hash_hex, usuario_id, fecha, sello, png_sha=''):
     if not (usuario_id and fecha and sello):
         return False
-    return hmac.compare_digest(calcular_sello_firma(codigo, hash_hex, usuario_id, fecha), sello)
+    return hmac.compare_digest(calcular_sello_firma(codigo, hash_hex, usuario_id, fecha, png_sha), sello)

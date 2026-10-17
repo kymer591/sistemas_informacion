@@ -1,17 +1,36 @@
 from pathlib import Path
 import os
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # ── Seguridad ─────────────────────────────────────────────────────
-SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-o-)r3q)q=ja3^sfzzda$znqe@c-5g-iy+t8o=tbm8(_1!za*$z')
+DEBUG = os.environ.get('DEBUG', 'True').lower() in ('1', 'true', 'yes', 'on')
 
-DEBUG = os.environ.get('DEBUG', 'True') == 'True'
+SECRET_KEY = os.environ.get('SECRET_KEY')
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured('Define SECRET_KEY en el entorno de producción.')
+    SECRET_KEY = 'django-insecure-solo-desarrollo-local-no-usar-en-produccion'
 
-ALLOWED_HOSTS = ['localhost', '127.0.0.1']
+ALLOWED_HOSTS = [
+    host.strip() for host in os.environ.get('ALLOWED_HOSTS', '').split(',')
+    if host.strip()
+]
 RENDER_HOST = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
 if RENDER_HOST:
     ALLOWED_HOSTS.append(RENDER_HOST)
+if not DEBUG and not ALLOWED_HOSTS:
+    raise ImproperlyConfigured('Define ALLOWED_HOSTS o RENDER_EXTERNAL_HOSTNAME en producción.')
+if DEBUG and not ALLOWED_HOSTS:
+    ALLOWED_HOSTS = ['localhost', '127.0.0.1']
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip() for origin in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',')
+    if origin.strip()
+]
+if RENDER_HOST:
+    CSRF_TRUSTED_ORIGINS.append(f'https://{RENDER_HOST}')
 
 
 AUTH_USER_MODEL = 'core.Usuario'
@@ -46,6 +65,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'core.middleware.CheckActiveUserMiddleware',
+    'core.middleware.AdminScopeMiddleware',
 ]
 
 ROOT_URLCONF = 'gestion_policial.urls'
@@ -71,17 +91,19 @@ WSGI_APPLICATION = 'gestion_policial.wsgi.application'
 # ── Base de datos ─────────────────────────────────────────────────
 DATABASE_URL = os.environ.get('DATABASE_URL')
 
+if not DEBUG and not DATABASE_URL:
+    raise ImproperlyConfigured('Define DATABASE_URL en el entorno de producción.')
+
 if DATABASE_URL:
-    from urllib.parse import urlparse
-    url = urlparse(DATABASE_URL)
+    import dj_database_url
     DATABASES = {
         'default': {
-            'ENGINE'  : 'django.db.backends.postgresql',
-            'NAME'    : url.path[1:],
-            'USER'    : url.username,
-            'PASSWORD': url.password,
-            'HOST'    : url.hostname,
-            'PORT'    : url.port or 5432,
+            **dj_database_url.parse(
+                DATABASE_URL,
+                conn_max_age=600,
+                conn_health_checks=True,
+                ssl_require=not DEBUG,
+            ),
         }
     }
 
@@ -92,7 +114,7 @@ else:
             'ENGINE': 'django.db.backends.postgresql',
             'NAME': 'Gestion_Policial',
             'USER': 'postgres',
-            'PASSWORD': '12345',
+            'PASSWORD': os.environ.get('LOCAL_DB_PASSWORD', '12345'),
             'HOST': 'localhost',
             'PORT': '5432',
         }
@@ -132,10 +154,18 @@ CRISPY_TEMPLATE_PACK = 'bootstrap5'
 # URL pública del sistema, SIN barra final. Es la que queda grabada en el QR impreso.
 # En producción debe ser la dirección real (ej. https://sistema.onrender.com).
 SITE_URL = os.environ.get('SITE_URL', '')
-DOCUMENTOS_FORMATO = 'oficio'            # 'oficio' (2 copias por hoja) o 'carta' (1 copia)
+DOCUMENTOS_FORMATO = 'carta'             # Una copia por hoja tamaño carta
 DOCUMENTOS_CIUDAD = 'Potosí'             # se usa si la Unidad no tiene ciudad
 DOCUMENTOS_SECCION = 'Secc. Stria. Gral.'
 DOCUMENTOS_LEMA = 'DISCIPLINA, VALOR Y VOCACIÓN DE SERVICIO'
 # Clave para firmar (HMAC) cada documento. Si no se define se usa SECRET_KEY.
 # Si esta clave cambia, los documentos ya emitidos dejan de verificar.
 DOCUMENTOS_SELLO_KEY = os.environ.get('DOCUMENTOS_SELLO_KEY', '')
+
+# En producción se asume HTTPS detrás de un proxy que reenvía X-Forwarded-Proto.
+SECURE_SSL_REDIRECT = not DEBUG
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SECURE_HSTS_SECONDS = int(os.environ.get('SECURE_HSTS_SECONDS', '3600' if not DEBUG else '0'))
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https') if not DEBUG else None
+SECURE_REFERRER_POLICY = 'same-origin'

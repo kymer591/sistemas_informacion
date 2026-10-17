@@ -43,6 +43,9 @@
                         <div class="panel-card mb-3">
                             <div class="panel-header">Lugar de Destino</div>
                             <div class="panel-body">
+                                <div class="alert alert-info py-2 px-3" style="font-size:.8rem;">
+                                    Puedes elegir una unidad registrada o dejarla vacía y escribir otro lugar temporal, como una comisión de estudios o una delegación.
+                                </div>
                                 <div class="row">
                                     <div class="col-md-6">
                                         {{ form.lugar_destino|as_crispy_field }}
@@ -69,7 +72,7 @@
                                     </div>
                                 </div>
                                 <div class="alert alert-info py-2 px-3 mb-0" style="font-size:.78rem;">
-                                    Marcar como Activo si este destino está vigente actualmente.
+                                    La asignación permanente puede quedar sin fecha fin. Todo otro tipo de destino es temporal y requiere fecha de finalización.
                                 </div>
                             </div>
                         </div>
@@ -113,4 +116,18 @@
         </div>
     </div>
 </div>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const tipo = document.getElementById('id_tipo_destino');
+        const fechaFin = document.getElementById('id_fecha_fin');
+        if (!tipo || !fechaFin) return;
+        const actualizarFechaFin = function () {
+            const temporal = tipo.value !== 'asignacion';
+            fechaFin.required = temporal;
+            fechaFin.setAttribute('aria-required', String(temporal));
+        };
+        tipo.addEventListener('change', actualizarFechaFin);
+        actualizarFechaFin();
+    });
+</script>
 {% endblock %}

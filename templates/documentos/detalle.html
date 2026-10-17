@@ -16,7 +16,7 @@
                         <span class="badge bg-{% if doc.es_vigente %}success{% else %}danger{% endif %}">{{ doc.get_estado_display }}</span>
                     </p>
                     <p class="mb-2"><strong>Firma:</strong><br>
-                        {% if doc.firmado_electronicamente %}Electrónica — {{ doc.firmado_por.username }}, {{ doc.fecha_firma|date:"d/m/Y H:i" }}
+                        {% if doc.firmado_electronicamente %}Electrónica de {{ doc.contenido.firmante.nombre }} — aplicada por {{ doc.firmado_por.username }}, {{ doc.fecha_firma|date:"d/m/Y H:i" }}
                         {% elif doc.firma_pendiente %}<span class="badge bg-warning text-dark">Electrónica pendiente</span> ({{ doc.contenido.firmante.nombre }})
                         {% else %}En blanco (se firma a mano al imprimir){% endif %}
                     </p>

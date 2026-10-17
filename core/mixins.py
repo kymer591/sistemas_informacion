@@ -16,7 +16,7 @@ class AdminRequiredMixin(UserPassesTestMixin):
             return redirect('login')
         messages.error(
             self.request, 
-            "❌ Acceso denegado. Solo los Administradores pueden acceder a esta sección."
+            " Acceso denegado. Solo los Administradores pueden acceder a esta sección."
         )
         raise PermissionDenied(
             "Solo los usuarios con rol de Administrador pueden acceder a esta página."
@@ -39,7 +39,7 @@ class OficialAdministrativoRequiredMixin(UserPassesTestMixin):
             return redirect('login')
         messages.error(
             self.request, 
-            "❌ Acceso denegado. Necesitas permisos de Oficial Administrativo o superior."
+            " Acceso denegado. Necesitas permisos de Oficial Administrativo o superior."
         )
         raise PermissionDenied(
             "Solo los usuarios con rol de Oficial Administrativo o Administrador "
@@ -60,7 +60,7 @@ class UsuarioAutorizadoRequiredMixin(UserPassesTestMixin):
             return redirect('login')
         messages.error(
             self.request, 
-            "❌ Debes iniciar sesión para acceder a esta página."
+            " Debes iniciar sesión para acceder a esta página."
         )
         raise PermissionDenied("Debes iniciar sesión para acceder a esta página.")
 
@@ -78,7 +78,7 @@ class PuedeCrearMixin(UserPassesTestMixin):
             return redirect('login')
         messages.error(
             self.request, 
-            "❌ No tienes permisos para crear nuevos registros."
+            " No tienes permisos para crear nuevos registros."
         )
         raise PermissionDenied("No tienes permisos para crear nuevos registros.")
 
@@ -96,7 +96,7 @@ class PuedeEditarMixin(UserPassesTestMixin):
             return redirect('login')
         messages.error(
             self.request, 
-            "❌ No tienes permisos para editar registros."
+            " No tienes permisos para editar registros."
         )
         raise PermissionDenied("No tienes permisos para editar registros.")
 
@@ -114,7 +114,7 @@ class PuedeEliminarMixin(UserPassesTestMixin):
             return redirect('login')
         messages.error(
             self.request, 
-            "❌ Solo los Administradores pueden eliminar registros."
+            " Solo los Administradores pueden eliminar registros."
         )
         raise PermissionDenied("Solo los Administradores pueden eliminar registros.")
 
@@ -132,7 +132,7 @@ class PuedeAprobarPermisosMixin(UserPassesTestMixin):
             return redirect('login')
         messages.error(
             self.request, 
-            "❌ No tienes permisos para aprobar solicitudes."
+            " No tienes permisos para aprobar solicitudes."
         )
         raise PermissionDenied("No tienes permisos para aprobar solicitudes.")
 
@@ -150,7 +150,7 @@ class PuedeGestionarSancionesMixin(UserPassesTestMixin):
             return redirect('login')
         messages.error(
             self.request, 
-            "❌ No tienes permisos para gestionar sanciones."
+            " No tienes permisos para gestionar sanciones."
         )
         raise PermissionDenied("No tienes permisos para gestionar sanciones.")
 

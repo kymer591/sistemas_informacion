@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Nuevo destino temporal - UTEPPI{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center page-header">
+        <div>
+            <h4 class="mb-0">Crear destino temporal</h4>
+            <div class="subtitle">Registra una comisión, delegación u otro destino antes de asignarle personal.</div>
+        </div>
+        <a href="{% url 'destino_list' %}" class="btn btn-outline-secondary btn-sm">Volver a destinos</a>
+    </div>
+
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="panel-card">
+                <div class="panel-body">
+                    <form method="post">
+                        {% csrf_token %}
+                        <div class="alert alert-info py-2" style="font-size:.82rem;">
+                            Indica el período de vigencia del destino. Ambas fechas son obligatorias y la fecha de finalización debe ser igual o posterior al inicio.
+                        </div>
+                        <div class="row">
+                            <div class="col-md-7">{{ form.nombre|as_crispy_field }}</div>
+                            <div class="col-md-5">{{ form.tipo_temporal|as_crispy_field }}</div>
+                            <div class="col-md-6">{{ form.ciudad|as_crispy_field }}</div>
+                            <div class="col-md-6">{{ form.direccion|as_crispy_field }}</div>
+                            <div class="col-md-6">{{ form.fecha_inicio|as_crispy_field }}</div>
+                            <div class="col-md-6">{{ form.fecha_fin|as_crispy_field }}</div>
+                            <div class="col-md-6">{{ form.codigo|as_crispy_field }}</div>
+                            <div class="col-12">{{ form.descripcion|as_crispy_field }}</div>
+                            <div class="col-12">{{ form.activa|as_crispy_field }}</div>
+                        </div>
+                        <div class="d-flex gap-2 mt-3">
+                            <button type="submit" class="btn btn-primary btn-sm">Guardar destino temporal</button>
+                            <a href="{% url 'destino_list' %}" class="btn btn-outline-secondary btn-sm">Cancelar</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

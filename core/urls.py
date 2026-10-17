@@ -6,8 +6,10 @@ urlpatterns = [
     path('', views.custom_login, name='login'),  # ← Usa la función, no la clase
     path('logout/', views.custom_logout, name='logout'),
     path('dashboard/', views.dashboard, name='dashboard'),
+    path('notificaciones/solicitudes/', views.notificaciones_solicitudes, name='notificaciones_solicitudes'),
 
     path('mi-perfil/', views.mi_perfil, name='mi_perfil'),
+    path('configuracion-cuenta/', views.configuracion_cuenta, name='configuracion_cuenta'),
     # core/urls.py
     path('cambiar-rol/<int:personal_id>/', views.cambiar_rol_usuario, name='cambiar_rol'),
 

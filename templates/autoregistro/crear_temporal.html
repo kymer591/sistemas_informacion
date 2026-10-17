@@ -13,9 +13,15 @@
     <div class="panel-body">
 
       <div class="alert alert-info mb-3" style="font-size:.8rem;">
-        Ingresa solo los datos básicos. El policía completará
-        <strong>toda su información</strong> al iniciar sesión.
+        Crea el acceso con el carnet de identidad. La persona completará
+        <strong>sus datos personales y laborales</strong> después de ingresar.
       </div>
+
+      {% if form.errors %}
+        <div class="alert alert-danger" role="alert">
+          No se pudo crear el acceso. Revisa y corrige los campos marcados.
+        </div>
+      {% endif %}
 
       <form method="post" novalidate>
         {% csrf_token %}
@@ -24,44 +30,34 @@
           <label class="form-label fw-semibold">CI <span class="text-danger">*</span></label>
           {{ form.ci }}
           {% if form.ci.errors %}
-            <div class="text-danger small mt-1">{{ form.ci.errors.0 }}</div>
+            <div class="text-danger small mt-1" role="alert">{{ form.ci.errors }}</div>
           {% endif %}
-        </div>
-
-        <div class="mb-3">
-          <label class="form-label fw-semibold">Nombres <span class="text-danger">*</span></label>
-          {{ form.nombres }}
-          {% if form.nombres.errors %}
-            <div class="text-danger small mt-1">{{ form.nombres.errors.0 }}</div>
-          {% endif %}
-        </div>
-
-        <div class="mb-3">
-          <label class="form-label fw-semibold">Apellido Paterno <span class="text-danger">*</span></label>
-          {{ form.apellido_paterno }}
-          {% if form.apellido_paterno.errors %}
-            <div class="text-danger small mt-1">{{ form.apellido_paterno.errors.0 }}</div>
-          {% endif %}
-        </div>
-
-        <div class="mb-3">
-          <label class="form-label fw-semibold">Apellido Materno</label>
-          {{ form.apellido_materno }}
         </div>
 
         <hr>
 
         <div class="mb-1">
-          <label class="form-label fw-semibold">Contraseña temporal</label>
+          <label class="form-label fw-semibold">Contraseña temporal <span class="text-danger">*</span></label>
           <div class="input-group">
             {{ form.password }}
             <button class="btn btn-outline-secondary btn-sm" type="button"
-                    onclick="generarPassword()">
+                    id="generar-password">
               Generar
+            </button>
+            <button class="btn btn-outline-secondary btn-sm" type="button"
+                    id="toggle-password" aria-controls="id_password" aria-pressed="false">
+              Mostrar
             </button>
           </div>
           <div class="form-text">{{ form.password.help_text }}</div>
+          {% if form.password.errors %}
+            <div class="text-danger small mt-1" role="alert">{{ form.password.errors }}</div>
+          {% endif %}
         </div>
+
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger mt-3" role="alert">{{ form.non_field_errors }}</div>
+        {% endif %}
 
         <div class="alert alert-warning py-2 mt-3 mb-4" style="font-size:.78rem;">
           <strong>Anota la contraseña</strong> y entrégasela
@@ -87,12 +83,19 @@
 
 <script>
 function generarPassword() {
-    const chars = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-    let pwd = '';
-    for (let i = 0; i < 8; i++) {
-        pwd += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    document.getElementById('id_password').value = pwd;
+    const chars = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%';
+    const bytes = new Uint8Array(20);
+    crypto.getRandomValues(bytes);
+    document.getElementById('id_password').value = Array.from(bytes, b => chars[b % chars.length]).join('');
 }
+
+document.getElementById('generar-password').addEventListener('click', generarPassword);
+document.getElementById('toggle-password').addEventListener('click', function () {
+    const input = document.getElementById('id_password');
+    const mostrar = input.type === 'password';
+    input.type = mostrar ? 'text' : 'password';
+    this.textContent = mostrar ? 'Ocultar' : 'Mostrar';
+    this.setAttribute('aria-pressed', String(mostrar));
+});
 </script>
 {% endblock %}

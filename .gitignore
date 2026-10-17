@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Entornos virtuales y configuración local
+.venv/
+venv/
+env/
+.env
+.env.*
+!.env.example
+
+# Django y archivos generados
+staticfiles/
+media/
+*.log
+
+# Herramientas y sistema operativo
+.pytest_cache/
+.coverage
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

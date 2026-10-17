@@ -12,7 +12,7 @@
                 Mostrando {{ page_obj.paginator.count }} de {{ total_general }} registros
             </div>
         </div>
-        {% if user.puede_crear %}
+        {% if user.puede_crear and not user.es_administrador %}
         <a href="{% url 'personal_create' %}" class="btn btn-primary btn-sm">Agregar Personal</a>
         {% endif %}
     </div>
@@ -149,11 +149,11 @@
                             <td class="text-center">
                                 <a href="{% url 'personal_detail' persona.pk %}"
                                    class="btn btn-sm btn-outline-info" title="Ver detalle">Ver</a>
-                                {% if user.puede_editar %}
+                                {% if user.puede_editar and not user.es_administrador %}
                                 <a href="{% url 'personal_update' persona.pk %}"
                                    class="btn btn-sm btn-outline-warning" title="Editar">Editar</a>
                                 {% endif %}
-                                {% if user.puede_eliminar %}
+                                {% if user.puede_eliminar and not user.es_administrador %}
                                 <a href="{% url 'personal_delete' persona.pk %}"
                                    class="btn btn-sm btn-outline-danger" title="Eliminar">Eliminar</a>
                                 {% endif %}

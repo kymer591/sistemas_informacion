@@ -11,14 +11,13 @@
         <div class="col-md-6">
             <div class="card">
                 <div class="card-header bg-warning">
-                    <h4 class="mb-0">⚠️ Confirmar Eliminación</h4>
+                    <h4 class="mb-0"> Confirmar Eliminación</h4>
                 </div>
                 <div class="card-body">
                     <p>¿Estás seguro de que deseas eliminar el tipo de sanción?</p>
                     <p>
                         <strong>{{ object.nombre }}</strong><br>
-                        <small class="text-muted">
-                            Gravedad: 
+                        <small class="text-muted"> Gravedad: 
                             {% if object.gravedad == 'leve' %}
                                 <span class="badge bg-warning text-dark">Leve</span>
                             {% elif object.gravedad == 'grave' %}
@@ -31,8 +30,7 @@
                     
                     <form method="post">
                         {% csrf_token %}
-                        <button type="submit" class="btn btn-danger">
-                            🗑️ Sí, Eliminar
+                        <button type="submit" class="btn btn-danger"> Sí, Eliminar
                         </button>
                         <a href="{% url 'tiposancion_list' %}" class="btn btn-secondary">
                             ↩️ Cancelar

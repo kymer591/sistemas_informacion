@@ -5,7 +5,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max
 
 from . import seguridad, tipos
-from .models import DocumentoOficial
+from .models import DocumentoOficial, FirmaFirmante
 
 
 def _iniciales(texto):
@@ -64,6 +64,8 @@ def valores_iniciales(tipo, origen, personal, usuario):
         'iniciales': f'{ini_firma}/{ini_elab}' if ini_firma and ini_elab else '',
         'cc_arch': True,
         'firma_tipo': 'manuscrita',
+        'firmante': cmd.pk if cmd else None,
+        'aplicar_ahora': True,
     }
 
 
@@ -73,12 +75,13 @@ def armar_contenido(*, tipo, personal, datos):
     cargo = personal.cargo.nombre.upper() if getattr(personal, 'cargo', None) else f'PERSONAL DE {unidad.nombre.upper()}'
     fecha = datos['fecha']
     firma_tipo = datos.get('firma_tipo') or 'manuscrita'
-    firmante = {'nombre': datos['firmante_nombre'].strip(), 'cargo': datos['firmante_cargo'].strip()}
-    if firma_tipo == 'electronica':
-        # El firmante es el comandante registrado de la unidad (no un nombre escrito a mano)
-        cmd = unidad.comandante
-        firmante['nombre'] = f'{cmd.grado.abreviatura} {cmd.nombre_completo()}'
-        firmante['personal_id'] = cmd.pk
+    firmante = {'nombre': (datos.get('firmante_nombre') or '').strip(), 'cargo': datos['firmante_cargo'].strip()}
+    # Responsable elegido en la lista; en firma electrónica, sin elección, se usa el comandante de la unidad
+    persona = datos.get('firmante') or (unidad.comandante if firma_tipo == 'electronica' else None)
+    if persona:
+        # el nombre sale de la ficha de la persona, no de un texto escrito a mano
+        firmante['nombre'] = f'{persona.grado.abreviatura} {persona.nombre_completo()}'
+        firmante['personal_id'] = persona.pk
     return {
         'tipo': tipo,
         'encabezado': encabezado(unidad),
@@ -147,11 +150,26 @@ def firmar_documento(doc, usuario):
     """Aplica la firma electrónica: registra quién, cuándo, y el sello que lo une al documento."""
     from django.utils import timezone
     ahora = timezone.now().replace(microsecond=0)
+    firmante_id = (doc.contenido.get('firmante') or {}).get('personal_id')
+    imagen = FirmaFirmante.objects.filter(personal_id=firmante_id).first() if firmante_id else None
+    png = bytes(imagen.imagen_png) if imagen else None      # se copia: queda fija en este documento
     doc.firmado_por = usuario
     doc.fecha_firma = ahora
-    doc.sello_firma = seguridad.calcular_sello_firma(doc.codigo, doc.hash_contenido, usuario.pk, ahora)
-    doc.save(update_fields=['firmado_por', 'fecha_firma', 'sello_firma'])
+    doc.firma_png = png
+    doc.sello_firma = seguridad.calcular_sello_firma(doc.codigo, doc.hash_contenido, usuario.pk, ahora,
+                                                     seguridad.sha256_bytes(png))
+    doc.save(update_fields=['firmado_por', 'fecha_firma', 'sello_firma', 'firma_png'])
     return doc
+
+
+def info_firma(usuario, personal):
+    """Para avisar en el formulario si el comandante de la unidad tiene su firma cargada."""
+    unidad = unidad_por_defecto(usuario, personal)
+    cmd = unidad.comandante if unidad else None
+    if not cmd:
+        return {'comandante': None, 'tiene_imagen': False}
+    return {'comandante': f'{cmd.grado.abreviatura} {cmd.nombre_completo()}',
+            'tiene_imagen': FirmaFirmante.objects.filter(personal=cmd).exists()}
 
 
 def url_verificacion(request, codigo):

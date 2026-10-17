@@ -4,12 +4,13 @@ from django.contrib import messages
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.db import transaction
+from catalogos.models import TipoEstado
 
 from core.models import Usuario
 from personal.models import PersonalPolicial
 from reportes.utils import registrar_log
 from .models import RegistroTemporal
-from .forms import CrearTemporalForm, CompletarRegistroForm
+from .forms import CrearTemporalForm, CompletarRegistroForm, CambiarPasswordTemporalForm
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -19,49 +20,20 @@ from .forms import CrearTemporalForm, CompletarRegistroForm
 @login_required
 def crear_temporal(request):
     if not request.user.puede_crear():
-        messages.error(request, '❌ No tienes permisos para crear personal.')
+        messages.error(request, ' No tienes permisos para crear personal.')
         return redirect('personal_list')
 
     if request.method == 'POST':
         form = CrearTemporalForm(request.POST)
         if form.is_valid():
             ci               = form.cleaned_data['ci']
-            nombres          = form.cleaned_data['nombres']
-            apellido_paterno = form.cleaned_data['apellido_paterno']
-            apellido_materno = form.cleaned_data.get('apellido_materno', '')
-            password         = form.cleaned_data.get('password', '').strip() or ci[::-1]
+            password         = form.cleaned_data['password']
 
             with transaction.atomic():
-                # Crear personal con datos mínimos — placeholders que el policía corregirá
-                from catalogos.models import Grado, Unidad, TipoEstado
-                grado         = Grado.objects.order_by('orden').last()
-                unidad        = Unidad.objects.filter(activa=True).first()
-                estado_actual = TipoEstado.objects.filter(nombre='Activo').first() \
-                                or TipoEstado.objects.first()
-
-                personal = PersonalPolicial.objects.create(
-                    ci                    = ci,
-                    codigo_identificacion = ci,
-                    nombres               = nombres,
-                    apellido_paterno      = apellido_paterno,
-                    apellido_materno      = apellido_materno,
-                    expedido              = 'LP',
-                    fecha_nacimiento      = '2000-01-01',
-                    genero                = 'M',
-                    grado                 = grado,
-                    unidad                = unidad,
-                    estado_actual         = estado_actual,
-                    fecha_ingreso         = timezone.now().date(),
-                    activo                = True,
-                )
-
                 usuario = Usuario.objects.create(
                     username   = ci,
-                    first_name = nombres,
-                    last_name  = f"{apellido_paterno} {apellido_materno}".strip(),
                     email      = '',
                     rol        = 'temporal',
-                    personal   = personal,
                     is_active  = True,
                     activo     = True,
                 )
@@ -69,23 +41,20 @@ def crear_temporal(request):
                 usuario.save()
 
                 RegistroTemporal.objects.create(
-                    personal   = personal,
                     usuario    = usuario,
                     creado_por = request.user,
                 )
 
                 registrar_log(
                     request, 'CREAR', 'personal',
-                    f'Creó registro temporal: {personal} — usuario: {ci}',
-                    objeto=personal,
+                    f'Creó acceso temporal para CI {ci}',
+                    objeto=usuario,
                 )
 
             messages.success(
                 request,
-                f'✅ Usuario temporal creado. '
-                f'<strong>Usuario: {ci}</strong> — '
-                f'<strong>Contraseña: {password}</strong>. '
-                f'Entrégasela al policía.'
+                f'Acceso temporal creado. CI: {ci}. '
+                f'Contraseña: {password}. Entrégala personalmente a la persona.'
             )
             return redirect('autoregistro:lista_temporales')
     else:
@@ -101,7 +70,7 @@ def crear_temporal(request):
 @login_required
 def lista_temporales(request):
     if not request.user.puede_crear():
-        messages.error(request, '❌ Acceso denegado.')
+        messages.error(request, ' Acceso denegado.')
         return redirect('dashboard')
 
     estado = request.GET.get('estado', '')
@@ -122,6 +91,41 @@ def lista_temporales(request):
     })
 
 
+@login_required
+def cambiar_password_temporal(request, pk):
+    if not request.user.puede_crear():
+        messages.error(request, 'Acceso denegado.')
+        return redirect('dashboard')
+
+    reg = get_object_or_404(RegistroTemporal.objects.select_related('usuario'), pk=pk)
+    usuario = reg.usuario
+    if usuario.rol != 'temporal' or not usuario.activo or not usuario.is_active:
+        messages.error(request, 'Este acceso ya no es temporal o está desactivado.')
+        return redirect('autoregistro:lista_temporales')
+
+    form = CambiarPasswordTemporalForm(request.POST or None, user=usuario)
+    if request.method == 'POST' and form.is_valid():
+        password = form.cleaned_data['password']
+        usuario.set_password(password)
+        usuario.save(update_fields=['password'])
+        registrar_log(
+            request, 'EDITAR', 'usuarios',
+            f'Restableció la contraseña del acceso temporal CI {usuario.username}',
+            objeto=usuario,
+        )
+        messages.success(
+            request,
+            f'Contraseña temporal actualizada. CI: {usuario.username}. '
+            f'Nueva contraseña: {password}. Guárdala ahora; no podrá consultarse luego.'
+        )
+        return redirect('autoregistro:lista_temporales')
+
+    return render(request, 'autoregistro/cambiar_password_temporal.html', {
+        'form': form,
+        'reg': reg,
+    })
+
+
 # ══════════════════════════════════════════════════════════════════
 #  ADMINISTRATIVO — Revisar y aprobar registro completado
 # ══════════════════════════════════════════════════════════════════
@@ -129,11 +133,14 @@ def lista_temporales(request):
 @login_required
 def revisar_registro(request, pk):
     if not request.user.puede_editar():
-        messages.error(request, '❌ No tienes permisos.')
+        messages.error(request, ' No tienes permisos.')
         return redirect('dashboard')
 
     reg      = get_object_or_404(RegistroTemporal, pk=pk)
     personal = reg.personal
+    if personal is None:
+        messages.error(request, 'Este registro todavía no tiene información para revisar.')
+        return redirect('autoregistro:lista_temporales')
 
     if request.method == 'POST':
         accion = request.POST.get('accion')
@@ -189,7 +196,7 @@ def revisar_registro(request, pk):
                 )
             messages.warning(
                 request,
-                f'⚠️ Registro de {personal.nombre_completo()} rechazado.'
+                f' Registro de {personal.nombre_completo()} rechazado.'
             )
             return redirect('autoregistro:lista_temporales')
 
@@ -211,11 +218,22 @@ def completar_registro(request):
         return redirect('dashboard')
 
     try:
-        reg      = request.user.registro_temporal
-        personal = reg.personal
+        reg = request.user.registro_temporal
     except Exception:
-        messages.error(request, '❌ No se encontró tu registro. Contacta al administrador.')
+        messages.error(request, ' No se encontró tu registro. Contacta al administrador.')
         return redirect('login')
+
+    personal = reg.personal
+    if personal is None:
+        estado_activo = TipoEstado.objects.filter(nombre='Activo').first()
+        if estado_activo is None:
+            messages.error(request, 'No existe el estado Activo en el catálogo. Contacta al administrador.')
+            return redirect('login')
+        personal = PersonalPolicial(
+            ci=request.user.username,
+            codigo_identificacion=request.user.username,
+            estado_actual=estado_activo,
+        )
 
     if reg.estado == 'completado':
         return render(request, 'autoregistro/espera_aprobacion.html', {
@@ -226,11 +244,15 @@ def completar_registro(request):
     if request.method == 'POST':
         form = CompletarRegistroForm(request.POST, request.FILES, instance=personal)
         if form.is_valid():
-            form.save()
-            reg.estado           = 'completado'
-            reg.fecha_completado = timezone.now()
-            reg.save(update_fields=['estado', 'fecha_completado'])
-            messages.success(request, '✅ Tu información fue enviada. Espera la aprobación.')
+            with transaction.atomic():
+                personal = form.save()
+                request.user.personal = personal
+                request.user.save(update_fields=['personal'])
+                reg.personal = personal
+                reg.estado = 'completado'
+                reg.fecha_completado = timezone.now()
+                reg.save(update_fields=['personal', 'estado', 'fecha_completado'])
+            messages.success(request, ' Tu información fue enviada. Espera la aprobación.')
             return redirect('autoregistro:completar_registro')
     else:
         form = CompletarRegistroForm(instance=personal)
@@ -259,7 +281,10 @@ def crear_usuario_temporal(request, personal_id):
         return redirect('personal_detail', pk=personal.pk)
 
     ci = personal.ci
-    password = request.POST.get('password', '').strip() or ci[::-1]
+    password = request.POST.get('password', '').strip()
+    if len(password) < 12:
+        messages.error(request, 'La contrasena temporal debe tener al menos 12 caracteres.')
+        return redirect('personal_detail', pk=personal.pk)
 
     with transaction.atomic():
         usuario = Usuario.objects.create(

@@ -1,4 +1,52 @@
-{% if user.rol == 'temporal' %}
+{% if user.es_administrador %}
+    {% if '/catalogos/' in request.path %}
+        <h5 class="topbar-title">Catálogos</h5>
+        <div class="btn-group flex-wrap" role="group">
+            <a href="{% url 'grado_list' %}" class="topmenu-link">Grados</a>
+            <a href="{% url 'unidad_list' %}" class="topmenu-link">Unidades</a>
+            <a href="{% url 'tipoestado_list' %}" class="topmenu-link">Estados</a>
+            <a href="{% url 'cargo_list' %}" class="topmenu-link">Cargos</a>
+            <a href="{% url 'tiposancion_list' %}" class="topmenu-link">Tipos de sanción</a>
+            <a href="{% url 'tipofelicitacion_list' %}" class="topmenu-link">Tipos de felicitación</a>
+        </div>
+    {% elif 'destinos' in request.path or 'antecedentes' in request.path or 'asignar-roles' in request.path or 'toggle-usuario' in request.path %}
+        <h5 class="topbar-title">Gestión de Personal</h5>
+        <div class="btn-group flex-wrap" role="group">
+            <a href="{% url 'destino_list' %}" class="topmenu-link">Lista de destinos</a>
+            <a href="{% url 'destino_temporal_create' %}" class="topmenu-link {% if request.resolver_match.url_name == 'destino_temporal_create' %}active{% endif %}">Agregar destino temporal</a>
+            <a href="{% url 'antecedentes_buscar' %}" class="topmenu-link">Antecedentes</a>
+            <a href="{% url 'asignar_rol_list' %}" class="topmenu-link {% if 'asignar-roles' in request.path or 'toggle-usuario' in request.path %}active{% endif %}">Asignar Roles</a>
+        </div>
+    {% elif '/reportes/' in request.path or '/personal/reporte/' in request.path %}
+        <h5 class="topbar-title">Reportes</h5>
+        <div class="btn-group flex-wrap" role="group">
+            <a href="{% url 'reportes:reporte_personal' %}" class="topmenu-link">Reporte de personal</a>
+            <a href="{% url 'reportes:lista_revista_preview' %}" class="topmenu-link">Lista de revista</a>
+            <a href="{% url 'reportes:bitacora' %}" class="topmenu-link {% if 'bitacora' in request.path %}active{% endif %}">Bitácora</a>
+        </div>
+    {% elif '/personal/' in request.path %}
+        <h5 class="topbar-title">Personal</h5>
+        <div class="btn-group flex-wrap" role="group">
+            <a href="{% url 'personal_list' %}" class="topmenu-link">Listado de personal</a>
+            {% if request.resolver_match.url_name == 'personal_detail' or request.resolver_match.url_name == 'personal_update' %}
+                <span class="topmenu-link active">{{ persona.nombre_completo }}</span>
+            {% endif %}
+        </div>
+    {% else %}
+        <h5 class="topbar-title">Dashboard</h5>
+        <div class="btn-group flex-wrap" role="group">
+            <a href="{% url 'dashboard' %}" class="topmenu-link active">Inicio</a>
+        </div>
+    {% endif %}
+
+{% elif request.resolver_match.url_name == 'configuracion_cuenta' %}
+
+    <h5 class="topbar-title">Configuración</h5>
+    <div class="btn-group flex-wrap" role="group">
+        <span class="topmenu-link active">Cambiar contraseña</span>
+    </div>
+
+{% elif user.rol == 'temporal' %}
 
     <h5 class="topbar-title">Auto-registro</h5>
     <div class="btn-group flex-wrap" role="group">
@@ -33,14 +81,7 @@
 
 {% else %}
 
-    {% if 'asignar-roles' in request.path or 'toggle-usuario' in request.path or 'bitacora' in request.path %}
-        <h5 class="topbar-title">Seguridad</h5>
-        <div class="btn-group flex-wrap" role="group">
-            <a href="{% url 'asignar_rol_list' %}" class="topmenu-link {% if 'asignar-roles' in request.path %}active{% endif %}">Gestión de Usuarios</a>
-            <a href="{% url 'reportes:bitacora' %}" class="topmenu-link {% if 'bitacora' in request.path %}active{% endif %}">Bitácora</a>
-        </div>
-
-    {% elif 'catalogos' in request.path %}
+    {% if 'catalogos' in request.path %}
         <h5 class="topbar-title">Catálogos</h5>
         <div class="btn-group flex-wrap" role="group">
             <a href="{% url 'grado_list' %}" class="topmenu-link {% if 'grados' in request.path %}active{% endif %}">Grados</a>
@@ -73,8 +114,20 @@
         <div class="btn-group flex-wrap" role="group">
             <a href="{% url 'reportes:reporte_personal' %}" class="topmenu-link {% if request.resolver_match.url_name == 'reporte_personal' %}active{% endif %}">Generación de Reportes</a>
             <a href="{% url 'reportes:lista_revista_preview' %}" class="topmenu-link {% if request.resolver_match.url_name == 'lista_revista_preview' %}active{% endif %}">Lista de Revista</a>
-            <span class="topmenu-link disabled" title="Próximamente">Por Grado</span>
-            <span class="topmenu-link disabled" title="Próximamente">Por Estado</span>
+        </div>
+
+    {% elif request.resolver_match.url_name == 'personal_detail' %}
+        <h5 class="topbar-title">Ficha de Personal</h5>
+        <div class="btn-group flex-wrap" role="group">
+            <a href="{% url 'personal_list' %}" class="topmenu-link">← Volver al Listado</a>
+            <span class="topmenu-link active">{{ persona.grado.abreviatura|default:"" }} {{ persona.nombre_completo }}</span>
+        </div>
+
+    {% elif request.resolver_match.url_name == 'personal_update' %}
+        <h5 class="topbar-title">Modificar Ficha</h5>
+        <div class="btn-group flex-wrap" role="group">
+            <a href="{% url 'personal_detail' persona.pk %}" class="topmenu-link">← Ver Ficha</a>
+            <a href="{% url 'personal_list' %}" class="topmenu-link">Listado de Personal</a>
         </div>
 
     {% elif request.path|slice:":10" == '/personal/' %}

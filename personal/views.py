@@ -1,14 +1,16 @@
 import io
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
+from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_GET
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 from django.contrib.auth.mixins import LoginRequiredMixin
 
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.views.generic import ListView, CreateView, UpdateView, DeleteView, DetailView
 from django.utils import timezone
-from django.db.models import Q
+from django.db.models import BooleanField, Case, Count, Max, Q, Value, When
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect
 from .models import PersonalPolicial, PermisoLicencia, SancionAplicada, FelicitacionAplicada, KardexDigital, DestinoPolicial, BajaPersonal, Fallecimiento
@@ -20,7 +22,9 @@ from .models import (
     FelicitacionAplicada,
     KardexDigital
 )
+from .forms import AsignarPersonalUnidadForm, DestinoPolicialForm, UnidadTemporalForm
 from catalogos.models import TipoFelicitacion
+from catalogos.models import Unidad
 
 from core.mixins import (
     AdminRequiredMixin,
@@ -34,6 +38,74 @@ from core.mixins import (
 )
 
 from reportes.utils import BitacoraMixin, registrar_log
+
+
+class AutocompletePersonalMixin:
+    """Evita cargar todos los registros de personal en los select de formularios."""
+
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        field = form.fields.get('personal')
+        if field:
+            valor = (form.data.get(form.add_prefix('personal')) if form.is_bound
+                     else form.initial.get('personal'))
+            if hasattr(valor, 'pk'):
+                valor = valor.pk
+            if not valor:
+                valor = getattr(form.instance, 'personal_id', None)
+            queryset = PersonalPolicial.objects.select_related('grado', 'unidad')
+            field.queryset = queryset.filter(pk=valor) if str(valor or '').isdigit() else queryset.none()
+            field.widget.attrs.update({
+                'data-personal-autocomplete': reverse('buscar_personal'),
+                'class': 'form-select',
+            })
+        return form
+
+
+@login_required
+@require_GET
+def buscar_personal(request):
+    """Búsqueda acotada para campos de personal; solo accesible a quienes pueden registrar."""
+    if not request.user.puede_crear():
+        return JsonResponse({'results': []}, status=403)
+
+    consulta = request.GET.get('q', '').strip()[:100]
+    tipo = request.GET.get('tipo', '')
+    if len(consulta) < 2:
+        return JsonResponse({'results': []})
+
+    personas = PersonalPolicial.objects.select_related('grado', 'unidad', 'cargo')
+    if tipo == 'firmante':
+        personas = (personas.filter(Q(firma_imagen__isnull=False) | Q(unidades_comandadas__isnull=False))
+                    .prefetch_related('firma_imagen', 'unidades_comandadas'))
+    elif tipo == 'sin_firma':
+        if not request.user.es_administrador():
+            return JsonResponse({'results': []}, status=403)
+        personas = personas.filter(firma_imagen__isnull=True)
+
+    # Cada palabra puede coincidir con cualquiera de los componentes del nombre o con CI/código.
+    for palabra in consulta.split():
+        personas = personas.filter(
+            Q(nombres__icontains=palabra) |
+            Q(apellido_paterno__icontains=palabra) |
+            Q(apellido_materno__icontains=palabra) |
+            Q(ci__icontains=palabra) |
+            Q(codigo_identificacion__icontains=palabra)
+        )
+
+    resultados = []
+    for persona in personas.order_by('apellido_paterno', 'apellido_materno', 'nombres').distinct()[:20]:
+        unidades = list(persona.unidades_comandadas.all()) if tipo == 'firmante' else []
+        cargo = (f'COMANDANTE DE LA {unidades[0].nombre.upper()}' if unidades
+                 else (persona.cargo.nombre.upper() if persona.cargo else ''))
+        resultados.append({
+            'id': persona.pk,
+            'texto': f'{persona.grado.abreviatura} {persona.nombre_completo()}'.strip(),
+            'detalle': f'CI: {persona.ci} · {persona.unidad.nombre}',
+            'cargo': cargo,
+            'firma': bool(tipo == 'firmante' and hasattr(persona, 'firma_imagen')),
+        })
+    return JsonResponse({'results': resultados})
 
 
 # ==========================================
@@ -143,6 +215,17 @@ class PersonalDetailView(UsuarioAutorizadoRequiredMixin, DetailView):
     template_name = 'personal/personal_detail.html'
     context_object_name = 'persona'
 
+    def get_queryset(self):
+        return PersonalPolicial.objects.select_related(
+            'grado', 'cargo', 'unidad', 'estado_actual'
+        ).prefetch_related(
+            'destinos__unidad_destino',
+            'kardex',
+            'sanciones_aplicadas__tipo_sancion',
+            'felicitaciones_aplicadas__tipo_felicitacion',
+            'permisos'
+        )
+
 
 class PersonalDeleteView(BitacoraMixin, PuedeEliminarMixin, DeleteView):
     bitacora_modulo = 'personal'
@@ -226,7 +309,7 @@ class PermisoListView(UsuarioAutorizadoRequiredMixin, ListView):
     ordering = ['-fecha_solicitud']
 
 
-class PermisoCreateView(BitacoraMixin, PuedeCrearMixin, CreateView):
+class PermisoCreateView(BitacoraMixin, PuedeCrearMixin, AutocompletePersonalMixin, CreateView):
     bitacora_modulo = 'permisos'
     model = PermisoLicencia
     template_name = 'personal/permiso_form.html'
@@ -241,7 +324,7 @@ class PermisoCreateView(BitacoraMixin, PuedeCrearMixin, CreateView):
         return super().form_valid(form)
 
 
-class PermisoUpdateView(BitacoraMixin, PuedeEditarMixin, UpdateView):
+class PermisoUpdateView(BitacoraMixin, PuedeEditarMixin, AutocompletePersonalMixin, UpdateView):
     bitacora_modulo = 'permisos'
     model = PermisoLicencia
     template_name = 'personal/permiso_form.html'
@@ -292,7 +375,7 @@ class SancionListView(PuedeGestionarSancionesMixin, ListView):
     ordering = ['-fecha_sancion']
 
 
-class SancionCreateView(BitacoraMixin, PuedeGestionarSancionesMixin, CreateView):
+class SancionCreateView(BitacoraMixin, PuedeGestionarSancionesMixin, AutocompletePersonalMixin, CreateView):
     bitacora_modulo = 'sanciones'
     model = SancionAplicada
     template_name = 'personal/sancion_form.html'
@@ -307,7 +390,7 @@ class SancionCreateView(BitacoraMixin, PuedeGestionarSancionesMixin, CreateView)
         return super().form_valid(form)
 
 
-class SancionUpdateView(BitacoraMixin, PuedeGestionarSancionesMixin, UpdateView):
+class SancionUpdateView(BitacoraMixin, PuedeGestionarSancionesMixin, AutocompletePersonalMixin, UpdateView):
     bitacora_modulo = 'sanciones'
     model = SancionAplicada
     template_name = 'personal/sancion_form.html'
@@ -347,7 +430,7 @@ class FelicitacionListView(UsuarioAutorizadoRequiredMixin, ListView):
         return context
 
 
-class FelicitacionCreateView(BitacoraMixin, PuedeCrearMixin, CreateView):
+class FelicitacionCreateView(BitacoraMixin, PuedeCrearMixin, AutocompletePersonalMixin, CreateView):
     bitacora_modulo = 'felicitaciones'
     model = FelicitacionAplicada
     template_name = 'personal/felicitacion_form.html'
@@ -362,7 +445,7 @@ class FelicitacionCreateView(BitacoraMixin, PuedeCrearMixin, CreateView):
         return super().form_valid(form)
 
 
-class FelicitacionUpdateView(BitacoraMixin, PuedeEditarMixin, UpdateView):
+class FelicitacionUpdateView(BitacoraMixin, PuedeEditarMixin, AutocompletePersonalMixin, UpdateView):
     bitacora_modulo = 'felicitaciones'
     model = FelicitacionAplicada
     template_name = 'personal/felicitacion_form.html'
@@ -384,41 +467,178 @@ class FelicitacionDetailView(UsuarioAutorizadoRequiredMixin, DetailView):
 # ==========================================
 
 class DestinoListView(UsuarioAutorizadoRequiredMixin, ListView):
-    model = DestinoPolicial
+    model = Unidad
     template_name = 'personal/destino_list.html'
-    context_object_name = 'destinos'
+    context_object_name = 'unidades'
     paginate_by = 20
 
     def get_queryset(self):
-        queryset = DestinoPolicial.objects.select_related(
-            'personal', 'personal__grado', 'unidad_destino'
-        )
-        personal_id = self.request.GET.get('personal')
-        if personal_id:
-            queryset = queryset.filter(personal_id=personal_id)
-
+        queryset = Unidad.objects.all().annotate(
+            personal_activo_count=Count(
+                'destinos_asignados__personal',
+                filter=(
+                    Q(destinos_asignados__activo=True)
+                    & (
+                        Q(destinos_asignados__fecha_fin__isnull=True)
+                        | Q(destinos_asignados__fecha_fin__gte=timezone.localdate())
+                    )
+                ),
+                distinct=True,
+            ),
+            destinos_abiertos=Count(
+                'destinos_asignados',
+                filter=Q(destinos_asignados__activo=True, destinos_asignados__fecha_fin__isnull=True),
+                distinct=True,
+            ),
+            fecha_fin_resumen=Max('destinos_asignados__fecha_fin'),
+            vigencia_query=Case(
+                When(es_temporal=True, fecha_fin__lt=timezone.localdate(), then=Value(False)),
+                When(activa=True, then=Value(True)),
+                default=Value(False),
+                output_field=BooleanField(),
+            ),
+        ).distinct()
         estado = self.request.GET.get('estado', '')
         if estado == 'activo':
-            queryset = queryset.filter(activo=True)
+            queryset = queryset.filter(vigencia_query=True)
         elif estado == 'inactivo':
-            queryset = queryset.filter(activo=False)
+            queryset = queryset.filter(vigencia_query=False)
 
         buscar = self.request.GET.get('buscar', '')
         if buscar:
             queryset = queryset.filter(
-                Q(personal__nombres__icontains=buscar)         |
-                Q(personal__apellido_paterno__icontains=buscar)|
-                Q(lugar_destino__icontains=buscar)             |
-                Q(numero_resolucion__icontains=buscar)
+                Q(nombre__icontains=buscar) |
+                Q(codigo__icontains=buscar) |
+                Q(tipo_temporal__icontains=buscar) |
+                Q(ciudad__icontains=buscar) |
+                Q(destinos_asignados__lugar_destino__icontains=buscar)
             )
-        return queryset
+        return queryset.order_by('nombre', 'codigo')
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['buscar']        = self.request.GET.get('buscar', '')
         context['estado']        = self.request.GET.get('estado', '')
-        context['total_activos'] = DestinoPolicial.objects.filter(activo=True).count()
+        context['total_activos'] = Unidad.objects.filter(
+            activa=True,
+        ).exclude(
+            es_temporal=True, fecha_fin__lt=timezone.localdate(),
+        ).count()
+        destinos_lugar = DestinoPolicial.objects.filter(
+            unidad_destino__isnull=True,
+            tipo_destino__in={
+                'comision', 'destacamento', 'capacitacion',
+                'comision_estudios', 'delegacion', 'temporal',
+            },
+        )
+        if context['buscar']:
+            destinos_lugar = destinos_lugar.filter(lugar_destino__icontains=context['buscar'])
+        lugares = destinos_lugar.values('lugar_destino').annotate(
+            personal_activo_count=Count(
+                'personal',
+                filter=(
+                    Q(activo=True)
+                    & (Q(fecha_fin__isnull=True) | Q(fecha_fin__gte=timezone.localdate()))
+                ),
+                distinct=True,
+            ),
+            destinos_abiertos=Count(
+                'pk',
+                filter=Q(activo=True, fecha_fin__isnull=True),
+                distinct=True,
+            ),
+            fecha_fin_resumen=Max('fecha_fin'),
+        )
+        if context['estado'] == 'activo':
+            lugares = lugares.filter(personal_activo_count__gt=0)
+        elif context['estado'] == 'inactivo':
+            lugares = lugares.filter(personal_activo_count=0)
+        context['destinos_lugar'] = lugares.order_by('lugar_destino')
         return context
+
+
+class DestinoUnidadPersonalListView(UsuarioAutorizadoRequiredMixin, ListView):
+    model = DestinoPolicial
+    template_name = 'personal/destino_unidad_personal_list.html'
+    context_object_name = 'destinos'
+    paginate_by = 30
+
+    def post(self, request, *args, **kwargs):
+        if not request.user.puede_crear():
+            messages.error(request, 'No tienes permisos para asignar personal.')
+            return redirect('destino_unidad_personal_list', unidad_id=kwargs['unidad_id'])
+        self.object_list = self.get_queryset()
+        self.unidad = get_object_or_404(Unidad, pk=kwargs['unidad_id'])
+        form = self.get_form()
+        if form.is_valid():
+            persona = form.cleaned_data['personal']
+            DestinoPolicial.objects.filter(personal=persona, activo=True).update(activo=False)
+            destino = form.save(commit=False)
+            destino.registrado_por = request.user
+            destino.activo = True
+            destino.save()
+            messages.success(request, f'{persona.nombre_completo()} fue asignado/a a {self.unidad.nombre}.')
+            return redirect('destino_unidad_personal_list', unidad_id=self.unidad.pk)
+        context = self.get_context_data(form=form)
+        return self.render_to_response(context)
+
+    def get_form(self):
+        unidad = getattr(self, 'unidad', None) or get_object_or_404(Unidad, pk=self.kwargs['unidad_id'])
+        form = AsignarPersonalUnidadForm(self.request.POST or None, unidad=unidad)
+        form.fields['personal'].widget.attrs.update({
+            'data-personal-autocomplete': reverse('buscar_personal'),
+            'class': 'form-select',
+        })
+        return form
+
+    def get_queryset(self):
+        return DestinoPolicial.objects.filter(
+            unidad_destino_id=self.kwargs['unidad_id'],
+            activo=True,
+        ).filter(
+            Q(fecha_fin__isnull=True) | Q(fecha_fin__gte=timezone.localdate())
+        ).select_related('personal', 'personal__grado', 'personal__unidad', 'unidad_destino').order_by(
+            'personal__apellido_paterno', 'personal__apellido_materno', 'personal__nombres'
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['unidad'] = get_object_or_404(Unidad, pk=self.kwargs['unidad_id'])
+        context.setdefault('form', self.get_form())
+        context['puede_crear'] = self.request.user.puede_crear()
+        return context
+
+
+class DestinoLugarPersonalListView(UsuarioAutorizadoRequiredMixin, ListView):
+    model = DestinoPolicial
+    template_name = 'personal/destino_unidad_personal_list.html'
+    context_object_name = 'destinos'
+    paginate_by = 30
+
+    def get_queryset(self):
+        self.lugar_destino = self.request.GET.get('lugar', '').strip()
+        return DestinoPolicial.objects.filter(
+            unidad_destino__isnull=True,
+            lugar_destino=self.lugar_destino,
+            activo=True,
+        ).filter(
+            Q(fecha_fin__isnull=True) | Q(fecha_fin__gte=timezone.localdate())
+        ).select_related('personal', 'personal__grado', 'personal__unidad').order_by(
+            'personal__apellido_paterno', 'personal__apellido_materno', 'personal__nombres'
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['lugar_destino'] = getattr(self, 'lugar_destino', self.request.GET.get('lugar', ''))
+        return context
+
+
+class UnidadTemporalCreateView(BitacoraMixin, PuedeCrearMixin, CreateView):
+    bitacora_modulo = 'destinos'
+    model = Unidad
+    form_class = UnidadTemporalForm
+    template_name = 'personal/destino_temporal_form.html'
+    success_url = reverse_lazy('destino_list')
 
 
 class DestinoPersonalListView(UsuarioAutorizadoRequiredMixin, ListView):
@@ -437,15 +657,11 @@ class DestinoPersonalListView(UsuarioAutorizadoRequiredMixin, ListView):
         return context
 
 
-class DestinoCreateView(BitacoraMixin, PuedeCrearMixin, CreateView):
+class DestinoCreateView(BitacoraMixin, PuedeCrearMixin, AutocompletePersonalMixin, CreateView):
     bitacora_modulo = 'destinos'
     model = DestinoPolicial
     template_name = 'personal/destino_form.html'
-    fields = [
-        'personal', 'tipo_destino', 'unidad_destino', 'lugar_destino',
-        'fecha_inicio', 'fecha_fin', 'activo',
-        'descripcion', 'numero_resolucion', 'observaciones',
-    ]
+    form_class = DestinoPolicialForm
 
     def get_initial(self):
         initial = super().get_initial()
@@ -475,15 +691,11 @@ class DestinoCreateView(BitacoraMixin, PuedeCrearMixin, CreateView):
         return context
 
 
-class DestinoUpdateView(BitacoraMixin, PuedeEditarMixin, UpdateView):
+class DestinoUpdateView(BitacoraMixin, PuedeEditarMixin, AutocompletePersonalMixin, UpdateView):
     bitacora_modulo = 'destinos'
     model = DestinoPolicial
     template_name = 'personal/destino_form.html'
-    fields = [
-        'personal', 'tipo_destino', 'unidad_destino', 'lugar_destino',
-        'fecha_inicio', 'fecha_fin', 'activo',
-        'descripcion', 'numero_resolucion', 'observaciones',
-    ]
+    form_class = DestinoPolicialForm
 
     def get_success_url(self):
         return reverse_lazy('destino_personal_list',
@@ -616,36 +828,19 @@ class ReportePersonalView(OficialAdministrativoRequiredMixin, ListView):
         return self._queryset_filtrado()
 
     def _queryset_filtrado(self):
-        qs = PersonalPolicial.objects.select_related(
+        return _filtrar_reporte_personal(self.request.GET).select_related(
             'grado', 'unidad', 'estado_actual'
-        ).prefetch_related('destinos__unidad_destino')
-
-        buscar = self.request.GET.get('buscar', '').strip()
-        if buscar:
-            qs = qs.filter(
-                Q(nombres__icontains=buscar)          |
-                Q(apellido_paterno__icontains=buscar) |
-                Q(apellido_materno__icontains=buscar) |
-                Q(ci__icontains=buscar)
-            )
-        if self.request.GET.get('grado'):
-            qs = qs.filter(grado_id=self.request.GET['grado'])
-        if self.request.GET.get('unidad'):
-            qs = qs.filter(unidad_id=self.request.GET['unidad'])
-        if self.request.GET.get('estado'):
-            qs = qs.filter(estado_actual_id=self.request.GET['estado'])
-        if self.request.GET.get('genero'):
-            qs = qs.filter(genero=self.request.GET['genero'])
-
-        return qs.order_by('grado__orden', 'apellido_paterno', 'nombres')
+        ).prefetch_related('destinos__unidad_destino').order_by(
+            'grado__orden', 'apellido_paterno', 'nombres'
+        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        from catalogos.models import Grado, Unidad, TipoEstado
+        from catalogos.models import Grado, TipoEstado, Unidad
         context.update({
             'grados'         : Grado.objects.filter(activo=True).order_by('orden'),
             'unidades'       : Unidad.objects.filter(activa=True).order_by('nombre'),
-            'estados'        : TipoEstado.objects.all(),
+            'estados'        : TipoEstado.objects.all().order_by('nombre'),
             'buscar'         : self.request.GET.get('buscar', ''),
             'grado_sel'      : self.request.GET.get('grado', ''),
             'unidad_sel'     : self.request.GET.get('unidad', ''),
@@ -657,6 +852,27 @@ class ReportePersonalView(OficialAdministrativoRequiredMixin, ListView):
         return context
 
 
+def _filtrar_reporte_personal(params):
+    qs = PersonalPolicial.objects.all()
+    buscar = params.get('buscar', '').strip()
+    if buscar:
+        qs = qs.filter(
+            Q(nombres__icontains=buscar) |
+            Q(apellido_paterno__icontains=buscar) |
+            Q(apellido_materno__icontains=buscar) |
+            Q(ci__icontains=buscar)
+        )
+    if params.get('grado'):
+        qs = qs.filter(grado_id=params['grado'])
+    if params.get('unidad'):
+        qs = qs.filter(unidad_id=params['unidad'])
+    if params.get('estado'):
+        qs = qs.filter(estado_actual_id=params['estado'])
+    if params.get('genero'):
+        qs = qs.filter(genero=params['genero'])
+    return qs
+
+
 def exportar_personal_excel(request):
     if not request.user.is_authenticated or not (
         request.user.es_administrador() or request.user.es_oficial_administrativo()
@@ -664,28 +880,11 @@ def exportar_personal_excel(request):
         from django.core.exceptions import PermissionDenied
         raise PermissionDenied
 
-    qs = PersonalPolicial.objects.select_related(
+    qs = _filtrar_reporte_personal(request.GET).select_related(
         'grado', 'unidad', 'estado_actual'
-    ).prefetch_related('destinos__unidad_destino')
-
-    buscar = request.GET.get('buscar', '').strip()
-    if buscar:
-        qs = qs.filter(
-            Q(nombres__icontains=buscar)          |
-            Q(apellido_paterno__icontains=buscar) |
-            Q(apellido_materno__icontains=buscar) |
-            Q(ci__icontains=buscar)
-        )
-    if request.GET.get('grado'):
-        qs = qs.filter(grado_id=request.GET['grado'])
-    if request.GET.get('unidad'):
-        qs = qs.filter(unidad_id=request.GET['unidad'])
-    if request.GET.get('estado'):
-        qs = qs.filter(estado_actual_id=request.GET['estado'])
-    if request.GET.get('genero'):
-        qs = qs.filter(genero=request.GET['genero'])
-
-    qs = qs.order_by('grado__orden', 'apellido_paterno', 'nombres')
+    ).prefetch_related('destinos__unidad_destino').order_by(
+        'grado__orden', 'apellido_paterno', 'nombres'
+    )
 
     # Registrar descarga en bitácora
     registrar_log(
@@ -705,6 +904,85 @@ def exportar_personal_excel(request):
         content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     )
     response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
+
+
+def exportar_resumen_personal_excel(request):
+    if not request.user.is_authenticated or not (
+        request.user.es_administrador() or request.user.es_oficial_administrativo()
+    ):
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied
+
+    qs = _filtrar_reporte_personal(request.GET)
+    total = qs.count()
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Resumen numérico'
+    ws.merge_cells('A1:C1')
+    ws['A1'] = 'REPORTE RESUMIDO DE PERSONAL'
+    ws['A1'].font = Font(bold=True, size=15, color='FFFFFF')
+    ws['A1'].fill = PatternFill('solid', fgColor='17365D')
+    ws['A1'].alignment = Alignment(horizontal='center')
+    ws['A2'], ws['B2'] = 'Personal incluido', total
+    ws['A2'].font = Font(bold=True)
+
+    fila = 4
+    filtros = [
+        ('Búsqueda', request.GET.get('buscar', '').strip() or 'Todas las personas'),
+        ('Unidad', qs.first().unidad.nombre if request.GET.get('unidad') and qs.exists() else 'Todas las unidades'),
+        ('Sexo', dict(PersonalPolicial.GENERO_CHOICES).get(request.GET.get('genero'), 'Todos')),
+    ]
+    for etiqueta, valor in filtros:
+        ws.cell(fila, 1, etiqueta).font = Font(bold=True)
+        ws.cell(fila, 2, valor)
+        fila += 1
+
+    fila += 1
+    grupos = [
+        ('Distribución por sexo', 'genero', dict(PersonalPolicial.GENERO_CHOICES)),
+        ('Distribución por tipo de personal', 'tipo_carrera', dict(PersonalPolicial.TIPO_CARRERA_CHOICES)),
+        ('Distribución por grado', 'grado__abreviatura', None),
+        ('Distribución por estado', 'estado_actual__nombre', None),
+        ('Distribución por unidad', 'unidad__nombre', None),
+    ]
+    for titulo, campo, etiquetas in grupos:
+        ws.merge_cells(start_row=fila, start_column=1, end_row=fila, end_column=3)
+        celda = ws.cell(fila, 1, titulo)
+        celda.font = Font(bold=True, color='FFFFFF')
+        celda.fill = PatternFill('solid', fgColor='4472C4')
+        fila += 1
+        for columna, texto in enumerate(['Categoría', 'Cantidad', 'Porcentaje'], 1):
+            c = ws.cell(fila, columna, texto)
+            c.font = Font(bold=True)
+            c.fill = PatternFill('solid', fgColor='D9EAF7')
+        fila += 1
+        for dato in qs.values(campo).annotate(cantidad=Count('pk')).order_by('-cantidad', campo):
+            valor = dato[campo]
+            nombre = etiquetas.get(valor, valor) if etiquetas else (valor or 'Sin dato')
+            ws.cell(fila, 1, nombre)
+            ws.cell(fila, 2, dato['cantidad'])
+            ws.cell(fila, 3, dato['cantidad'] / total if total else 0).number_format = '0.0%'
+            fila += 1
+        fila += 1
+
+    ws.column_dimensions['A'].width = 36
+    ws.column_dimensions['B'].width = 24
+    ws.column_dimensions['C'].width = 16
+    ws.freeze_panes = 'A2'
+    registrar_log(request, 'OTRO', 'reportes', f'Descargó reporte resumido de personal ({total} registros)')
+
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+    from datetime import date
+    response = HttpResponse(
+        output,
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+    response['Content-Disposition'] = (
+        f'attachment; filename="reporte_resumido_personal_{date.today():%Y%m%d}.xlsx"'
+    )
     return response
 
 class MiKardexView(LoginRequiredMixin, ListView):
@@ -771,10 +1049,10 @@ class MiSolicitudCreateView(LoginRequiredMixin, CreateView):
     def form_valid(self, form):
         personal = getattr(self.request.user, 'personal', None)
         if not personal:
-            messages.error(self.request, '❌ Tu usuario no está vinculado a un registro de Personal.')
+            messages.error(self.request, ' Tu usuario no está vinculado a un registro de Personal.')
             return redirect('dashboard')
         form.instance.personal = personal
-        messages.success(self.request, '✅ Tu solicitud fue enviada.')
+        messages.success(self.request, ' Tu solicitud fue enviada.')
         return super().form_valid(form)
 
 

@@ -31,7 +31,7 @@ def crear_usuario_automatico(sender, instance, created, **kwargs):
             personal=instance,
             is_active=True
         )
-        usuario.set_password(instance.ci[::-1])
+        usuario.set_unusable_password()
         usuario.save()
     except Exception as e:
         print(f"Error creando usuario automático: {e}")

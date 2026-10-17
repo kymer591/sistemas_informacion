@@ -39,9 +39,24 @@
         </div>
         {% endfor %}
         {% for e in form.firma_tipo.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        <div class="mt-2">
+            <label class="form-label small mb-1" for="id_firmante">Responsable de la firma</label>
+            {{ form.firmante }}
+            <div class="form-text">Seleccione el cargo según la jerarquía. El nombre y cargo de quien lo ocupa se completan automáticamente.</div>
+            {% for e in form.firmante.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        </div>
+        {% if form.muestra_aplicar_ahora %}
+        <div class="form-check mt-2">
+            {{ form.aplicar_ahora }}
+            <label class="form-check-label" for="id_aplicar_ahora">
+                Aplicar la firma electrónica ahora <span class="text-muted">(requiere que el responsable tenga su firma cargada)</span>
+            </label>
+        </div>
+        {% endif %}
         <div class="form-text">
-            En blanco: queda el espacio para firmar a mano. Electrónica: firma el comandante de la unidad
-            (su nombre sale de su ficha, no se escribe) y el documento no se imprime hasta que firme.
+            <strong>En blanco:</strong> queda el espacio libre para firmar a mano al imprimir.
+            <strong>Electrónica:</strong> sale la imagen de la firma del responsable elegido. Si no marca «aplicar ahora», el
+            documento queda pendiente hasta que esa persona firme con su contraseña.
         </div>
     </div>
 

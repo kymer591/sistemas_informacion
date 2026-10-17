@@ -8,6 +8,91 @@
         <h4 class="mb-0">Documentos oficiales emitidos</h4>
     </div>
 
+    {% if es_admin %}
+    <div class="panel-card mb-3">
+        <div class="panel-header">Firmas electrónicas (imágenes)</div>
+        <div class="panel-body">
+            <p class="small text-muted mb-2">
+                Cada persona que pueda ser responsable de un memorándum necesita su imagen de firma para usar la firma electrónica.
+                Foto o escaneo sobre papel blanco (PNG, JPG o WEBP, máx. 3 MB); el fondo claro se quita solo.
+                Las imágenes se guardan en el sistema y solo las ven administradores.
+            </p>
+            <table class="table table-sm align-middle mb-3">
+                <tbody>
+                {% for f in firmas_cargadas %}
+                <tr>
+                    <td style="width:150px">
+                        <img src="{% url 'documentos:firma_imagen' f.personal.pk %}?v={{ f.fecha_subida|date:'U' }}" alt="Firma"
+                             style="max-height:50px;max-width:140px;border:1px dashed #bbb;background:#fff;padding:3px">
+                    </td>
+                    <td>
+                        <strong>{{ f.personal.grado.abreviatura }} {{ f.personal.nombre_completo }}</strong>
+                        {% if f.personal.unidades_comandadas.all %}<span class="badge bg-primary">Comandante</span>{% endif %}<br>
+                        <span class="small text-muted">Cargada el {{ f.fecha_subida|date:"d/m/Y H:i" }}</span>
+                    </td>
+                    <td class="text-end">
+                        <form method="post" enctype="multipart/form-data" class="d-inline-flex gap-1 form-firma-ajax"
+                              action="{% url 'documentos:subir_firma' f.personal.pk %}">
+                            {% csrf_token %}
+                            <input type="file" name="imagen" accept="image/png,image/jpeg,image/webp" class="form-control form-control-sm" required style="max-width:220px">
+                            <button class="btn btn-sm btn-outline-primary" type="submit">Reemplazar</button>
+                        </form>
+                        <form method="post" class="d-inline form-firma-ajax" data-confirm="¿Quitar esta firma?"
+                              action="{% url 'documentos:quitar_firma' f.personal.pk %}">
+                            {% csrf_token %}
+                            <button class="btn btn-sm btn-outline-danger" type="submit">Quitar</button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td class="text-muted small">Todavía no hay firmas cargadas.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+
+            <form method="post" enctype="multipart/form-data" class="row g-2 form-firma-ajax" id="formAgregarFirma"
+                  data-url-plantilla="{% url 'documentos:subir_firma' 0 %}">
+                {% csrf_token %}
+                <div class="col-md-5">
+                    <select id="agregarFirmaPersona" class="form-select form-select-sm" required
+                            data-personal-autocomplete="{% url 'buscar_personal' %}"
+                            data-personal-autocomplete-kind="sin_firma">
+                        <option value="">— Agregar la firma de otra persona —</option>
+                    </select>
+                </div>
+                <div class="col-md-5">
+                    <input type="file" name="imagen" accept="image/png,image/jpeg,image/webp" class="form-control form-control-sm" required>
+                </div>
+                <div class="col-md-2 d-grid"><button class="btn btn-sm btn-primary" type="submit">Subir firma</button></div>
+            </form>
+            <div class="text-danger small mt-2 d-none" id="errorFirmas"></div>
+        </div>
+    </div>
+    <script>
+    document.addEventListener('submit', function (e) {
+        const f = e.target.closest('.form-firma-ajax');
+        if (!f) return;
+        e.preventDefault();
+        if (f.dataset.confirm && !confirm(f.dataset.confirm)) return;
+        let url = f.action;
+        if (f.id === 'formAgregarFirma') {
+            const pk = document.getElementById('agregarFirmaPersona').value;
+            if (!pk) { alert('Elija a la persona.'); return; }
+            url = f.dataset.urlPlantilla.replace('/0/', '/' + pk + '/');
+        }
+        fetch(url, {method: 'POST', body: new FormData(f), headers: {'X-Requested-With': 'XMLHttpRequest'}})
+            .then(r => r.json())
+            .then(j => {
+                if (j.ok) { location.reload(); return; }
+                const err = document.getElementById('errorFirmas');
+                err.textContent = j.error || 'No se pudo completar la operación.';
+                err.classList.remove('d-none');
+            })
+            .catch(() => alert('No se pudo completar la operación.'));
+    });
+    </script>
+    {% endif %}
+
     {% if solo_firmante %}
     <div class="alert alert-info py-2">Estos documentos esperan su firma electrónica. Ábralos para revisarlos y firmar.</div>
     {% else %}

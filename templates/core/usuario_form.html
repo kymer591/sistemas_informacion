@@ -7,7 +7,7 @@
         <div class="col-md-8">
             <div class="card">
                 <div class="card-header bg-primary text-white">
-                    <h4 class="mb-0">✏️ Editar Usuario y Rol</h4>
+                    <h4 class="mb-0"> Editar Usuario y Rol</h4>
                 </div>
                 <div class="card-body">
                     <form method="post">
@@ -15,7 +15,7 @@
                         
                         <div class="row">
                             <div class="col-md-6">
-                                <h6>👤 Información del Usuario</h6>
+                                <h6> Información del Usuario</h6>
                                 {{ form.username|as_crispy_field }}
                                 {{ form.first_name|as_crispy_field }}
                                 {{ form.last_name|as_crispy_field }}
@@ -23,11 +23,11 @@
                             </div>
                             
                             <div class="col-md-6">
-                                <h6>🎯 Asignación de Rol</h6>
+                                <h6> Asignación de Rol</h6>
                                 {{ form.rol|as_crispy_field }}
                                 
                                 <div class="alert alert-warning">
-                                    <strong>⚠️ Roles disponibles:</strong>
+                                    <strong> Roles disponibles:</strong>
                                     <ul class="small mb-0 mt-2">
                                         <li><strong>Admin:</strong> Acceso total</li>
                                         <li><strong>Oficial Admin:</strong> Crear/editar</li>
@@ -42,8 +42,7 @@
                         </div>
                         
                         <div class="mt-4">
-                            <button type="submit" class="btn btn-success">
-                                💾 Guardar Cambios
+                            <button type="submit" class="btn btn-success"> Guardar Cambios
                             </button>
                             <a href="{% url 'usuario_list' %}" class="btn btn-secondary">
                                 ↩️ Cancelar

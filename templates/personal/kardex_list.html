@@ -4,13 +4,11 @@
 <nav class="app-navbar">
     <div class="container-fluid">
         <div class="d-flex align-items-center">
-            <h5 class="mb-0 me-4">📒 Kardex Digital - {{ persona.nombre_completo }}</h5>
+            <h5 class="mb-0 me-4"> Kardex Digital - {{ persona.nombre_completo }}</h5>
             <div class="btn-group" role="group">
-                <a href="{% url 'personal_detail' persona.pk %}" class="btn btn-outline-info btn-sm">
-                    👁️ Ver Personal
+                <a href="{% url 'personal_detail' persona.pk %}" class="btn btn-outline-info btn-sm"> Ver Personal
                 </a>
-                <a href="{% url 'kardex_create' persona.pk %}" class="btn btn-outline-success btn-sm">
-                    ➕ Nuevo Registro
+                <a href="{% url 'kardex_create' persona.pk %}" class="btn btn-outline-success btn-sm"> Nuevo Registro
                 </a>
                 <a href="{% url 'personal_list' %}" class="btn btn-outline-secondary btn-sm">
                     ↩️ Volver al Listado
@@ -58,8 +56,7 @@
             {% else %}
             <div class="text-center text-muted py-4">
                 <p>No hay registros en el kardex de este personal.</p>
-                <a href="{% url 'kardex_create' persona.pk %}" class="btn btn-primary">
-                    ➕ Agregar Primer Registro
+                <a href="{% url 'kardex_create' persona.pk %}" class="btn btn-primary"> Agregar Primer Registro
                 </a>
             </div>
             {% endif %}

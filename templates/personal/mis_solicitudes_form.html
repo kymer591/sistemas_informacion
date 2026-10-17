@@ -9,7 +9,7 @@
         <div class="col-md-8">
             <div class="card">
                 <div class="card-header">
-                    <h4 class="mb-0">🏖️ Nueva Solicitud de Permiso/Licencia</h4>
+                    <h4 class="mb-0"> Nueva Solicitud de Permiso/Licencia</h4>
                 </div>
                 <div class="card-body">
                     <form method="post" enctype="multipart/form-data">
@@ -20,12 +20,12 @@
                             <div class="col-md-6">{{ form.fecha_fin|as_crispy_field }}</div>
                         </div>
                         <div class="alert alert-info mt-2">
-                            <small><strong>💡 Info:</strong> Los días se calcularán automáticamente</small>
+                            <small><strong> Info:</strong> Los días se calcularán automáticamente</small>
                         </div>
                         {{ form.motivo|as_crispy_field }}
                         {{ form.documento_adjunto|as_crispy_field }}
                         <div class="mt-4">
-                            <button type="submit" class="btn btn-success">💾 Enviar Solicitud</button>
+                            <button type="submit" class="btn btn-success"> Enviar Solicitud</button>
                             <a href="{% url 'mis_solicitudes' %}" class="btn btn-secondary">↩️ Cancelar</a>
                         </div>
                     </form>

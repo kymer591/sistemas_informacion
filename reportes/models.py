@@ -5,14 +5,14 @@ from django.conf import settings
 class BitacoraLog(models.Model):
 
     ACCION_CHOICES = [
-        ('LOGIN',    '🔐 Inicio de sesión'),
-        ('LOGOUT',   '🚪 Cierre de sesión'),
-        ('CREAR',    '➕ Crear'),
-        ('EDITAR',   '✏️ Editar'),
-        ('ELIMINAR', '🗑️ Eliminar'),
-        ('VER',      '👁️ Ver'),
-        ('ERROR',    '❌ Error'),
-        ('OTRO',     '⚙️ Otro'),
+        ('LOGIN',    ' Inicio de sesión'),
+        ('LOGOUT',   ' Cierre de sesión'),
+        ('CREAR',    ' Crear'),
+        ('EDITAR',   ' Editar'),
+        ('ELIMINAR', ' Eliminar'),
+        ('VER',      ' Ver'),
+        ('ERROR',    ' Error'),
+        ('OTRO',     ' Otro'),
     ]
 
     MODULO_CHOICES = [

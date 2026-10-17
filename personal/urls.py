@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path('buscar-personal/', views.buscar_personal, name='buscar_personal'),
     path('', views.PersonalListView.as_view(), name='personal_list'),
     path('nuevo/', views.PersonalCreateView.as_view(), name='personal_create'),
     path('editar/<int:pk>/', views.PersonalUpdateView.as_view(), name='personal_update'),
@@ -29,6 +30,9 @@ urlpatterns = [
      
      # Destinos — lista general
     path('destinos/', views.DestinoListView.as_view(), name='destino_list'),
+    path('destinos/unidad/<int:unidad_id>/personal/', views.DestinoUnidadPersonalListView.as_view(), name='destino_unidad_personal_list'),
+    path('destinos/otros/personal/', views.DestinoLugarPersonalListView.as_view(), name='destino_lugar_personal_list'),
+    path('destinos/nueva-unidad-temporal/', views.UnidadTemporalCreateView.as_view(), name='destino_temporal_create'),
     path('destinos/nuevo/', views.DestinoCreateView.as_view(), name='destino_create'),
     path('destinos/editar/<int:pk>/', views.DestinoUpdateView.as_view(), name='destino_update'),
     path('destinos/detalle/<int:pk>/', views.DestinoDetailView.as_view(), name='destino_detail'),
@@ -41,6 +45,7 @@ urlpatterns = [
     # Reportes
     path('reporte/',          views.ReportePersonalView.as_view(), name='reporte_personal'),
     path('reporte/exportar/', views.exportar_personal_excel,       name='exportar_personal_excel'),
+    path('reporte/resumen/',  views.exportar_resumen_personal_excel, name='exportar_resumen_personal_excel'),
 
     path('mi-kardex/', views.MiKardexView.as_view(), name='mi_kardex'),
 

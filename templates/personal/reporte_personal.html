@@ -9,17 +9,19 @@
 
     <!-- Cabecera -->
     <div class="d-flex justify-content-between align-items-center mb-3">
-        <h4 class="mb-0">📊 Reporte de Personal</h4>
-        <a href="{% url 'exportar_personal_excel' %}{% if query_string %}?{{ query_string }}{% endif %}"
-           class="btn btn-success btn-lg">
-            ⬇️ Descargar Excel ({{ total_filtrado }} registros)
-        </a>
+        <h4 class="mb-0"> Reporte de Personal</h4>
+        <div class="d-flex gap-2">
+            <a href="{% url 'exportar_resumen_personal_excel' %}{% if query_string %}?{{ query_string }}{% endif %}"
+               class="btn btn-primary btn-sm">Descargar reporte resumido</a>
+            <a href="{% url 'exportar_personal_excel' %}{% if query_string %}?{{ query_string }}{% endif %}"
+               class="btn btn-success btn-sm">Descargar Excel general ({{ total_filtrado }})</a>
+        </div>
     </div>
 
     <!-- Filtros -->
     <div class="card shadow-sm mb-4">
         <div class="card-header bg-light">
-            <h6 class="mb-0">🔎 Filtros</h6>
+            <h6 class="mb-0"> Filtros</h6>
         </div>
         <div class="card-body">
             <form method="get" class="row g-2 align-items-end">
@@ -36,8 +38,7 @@
                     <select name="grado" class="form-select form-select-sm">
                         <option value="">Todos</option>
                         {% for g in grados %}
-                            <option value="{{ g.pk }}"
-                                {% if grado_sel == g.pk|stringformat:"s" %}selected{% endif %}>
+                            <option value="{{ g.pk }}" {% if grado_sel == g.pk|stringformat:"s" %}selected{% endif %}>
                                 {{ g.abreviatura }} - {{ g.nombre }}
                             </option>
                         {% endfor %}
@@ -62,8 +63,7 @@
                     <select name="estado" class="form-select form-select-sm">
                         <option value="">Todos</option>
                         {% for e in estados %}
-                            <option value="{{ e.pk }}"
-                                {% if estado_sel == e.pk|stringformat:"s" %}selected{% endif %}>
+                            <option value="{{ e.pk }}" {% if estado_sel == e.pk|stringformat:"s" %}selected{% endif %}>
                                 {{ e.nombre }}
                             </option>
                         {% endfor %}
@@ -80,12 +80,9 @@
                 </div>
 
                 <div class="col-md-2 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary btn-sm w-100">
-                        🔍 Filtrar
+                    <button type="submit" class="btn btn-primary btn-sm w-100"> Filtrar
                     </button>
-                    <a href="{% url 'reporte_personal' %}" class="btn btn-outline-secondary btn-sm">
-                        ✖
-                    </a>
+                    <a href="{% url 'reporte_personal' %}" class="btn btn-outline-secondary btn-sm w-100">Limpiar</a>
                 </div>
 
             </form>
@@ -95,9 +92,7 @@
     <!-- Tabla preview -->
     <div class="card shadow-sm">
         <div class="card-header bg-light d-flex justify-content-between align-items-center">
-            <span>
-                Mostrando <strong>{{ page_obj.start_index }}–{{ page_obj.end_index }}</strong>
-                de <strong>{{ total_filtrado }}</strong> registros
+            <span> Mostrando <strong>{{ page_obj.start_index }}–{{ page_obj.end_index }}</strong> de <strong>{{ total_filtrado }}</strong> registros
             </span>
             <small class="text-muted">Vista previa — descarga el Excel para ver todo el detalle</small>
         </div>
@@ -143,8 +138,7 @@
                         {% endwith %}
                         {% empty %}
                         <tr>
-                            <td colspan="10" class="text-center text-muted py-4">
-                                No se encontraron registros con los filtros aplicados.
+                            <td colspan="10" class="text-center text-muted py-4"> No se encontraron registros con los filtros aplicados.
                             </td>
                         </tr>
                         {% endfor %}

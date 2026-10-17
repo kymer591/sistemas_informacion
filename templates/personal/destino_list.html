@@ -4,18 +4,17 @@
 
 {% block content %}
 <div class="container-fluid">
-
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 page-header">
         <div>
-            <h4 class="mb-0">Destinos Policiales</h4>
-            <div class="subtitle">{{ total_activos }} destinos activos</div>
+            <h4 class="mb-0">Destinos y Unidades</h4>
+            <div class="subtitle">{{ total_activos }} destinos y unidades activos</div>
         </div>
         <div class="d-flex gap-1">
-            <a href="{% url 'destino_list' %}" class="btn btn-sm {% if not request.GET.estado %}btn-primary{% else %}btn-outline-secondary{% endif %}">Todos</a>
-            <a href="?estado=activo" class="btn btn-sm {% if request.GET.estado == 'activo' %}btn-success{% else %}btn-outline-secondary{% endif %}">Activos</a>
-            <a href="?estado=inactivo" class="btn btn-sm {% if request.GET.estado == 'inactivo' %}btn-secondary{% else %}btn-outline-secondary{% endif %}">Histórico</a>
+            <a href="{% url 'destino_list' %}" class="btn btn-sm {% if not estado %}btn-primary{% else %}btn-outline-secondary{% endif %}">Todas</a>
+            <a href="?estado=activo" class="btn btn-sm {% if estado == 'activo' %}btn-success{% else %}btn-outline-secondary{% endif %}">Activas</a>
+            <a href="?estado=inactivo" class="btn btn-sm {% if estado == 'inactivo' %}btn-secondary{% else %}btn-outline-secondary{% endif %}">Inactivas</a>
             {% if user.puede_crear %}
-            <a href="{% url 'destino_create' %}" class="btn btn-primary btn-sm ms-1">Nuevo Destino</a>
+            <a href="{% url 'destino_temporal_create' %}" class="btn btn-primary btn-sm ms-1">Agregar destino temporal</a>
             {% endif %}
         </div>
     </div>
@@ -25,8 +24,7 @@
             <form method="get" class="row g-2 align-items-center">
                 <div class="col-md-8">
                     <input type="text" name="buscar" class="form-control form-control-sm"
-                           placeholder="Buscar por nombre, lugar o N° resolución..."
-                           value="{{ buscar }}">
+                           placeholder="Buscar por nombre, código o lugar..." value="{{ buscar }}">
                 </div>
                 <input type="hidden" name="estado" value="{{ estado }}">
                 <div class="col-md-2">
@@ -45,66 +43,51 @@
                 <table class="table summary-table table-hover mb-0">
                     <thead>
                         <tr>
-                            <th>Personal</th>
-                            <th>Tipo</th>
-                            <th>Lugar / Unidad</th>
-                            <th>Fecha Inicio</th>
-                            <th>Fecha Fin</th>
-                            <th>Duración</th>
+                            <th>Destino / Unidad</th>
+                            <th>Fecha fin</th>
                             <th>Estado</th>
-                            <th>Acciones</th>
+                            <th class="text-center">Personal asignado</th>
+                            <th class="text-end">Información</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {% for destino in destinos %}
+                        {% for unidad in unidades %}
                         <tr>
                             <td>
-                                <a href="{% url 'personal_detail' destino.personal.pk %}" class="fw-semibold text-decoration-none">
-                                    {{ destino.personal.nombre_completo }}
-                                </a>
-                                <br><small class="text-muted">{{ destino.personal.grado.abreviatura }}</small>
+                                <strong>{{ unidad.nombre }}</strong>
+                                <br><small class="text-muted">
+                                    {% if unidad.es_temporal %}{{ unidad.get_tipo_temporal_display }}{% else %}{{ unidad.codigo }}{% endif %}
+                                    {% if unidad.ciudad %} · {{ unidad.ciudad }}{% endif %}
+                                </small>
                             </td>
                             <td>
-                                <span class="badge bg-info text-dark">
-                                    {{ destino.get_tipo_destino_display }}
-                                </span>
-                            </td>
-                            <td>
-                                {{ destino.lugar_destino }}
-                                {% if destino.unidad_destino %}
-                                <br><small class="text-muted">{{ destino.unidad_destino.codigo }}</small>
+                                {% if unidad.es_temporal %}
+                                    {{ unidad.fecha_fin|date:"d/m/Y"|default:"—" }}
+                                {% elif unidad.destinos_abiertos %}
+                                    Indefinido
+                                {% else %}
+                                    {{ unidad.fecha_fin_resumen|date:"d/m/Y"|default:"—" }}
                                 {% endif %}
                             </td>
-                            <td>{{ destino.fecha_inicio }}</td>
-                            <td>{{ destino.fecha_fin|default:"Indefinido" }}</td>
-                            <td><small>{{ destino.duracion }}</small></td>
                             <td>
-                                {% if destino.activo %}
+                                {% if unidad.vigencia_query %}
                                     <span class="badge bg-success">Activo</span>
                                 {% else %}
                                     <span class="badge bg-secondary">Histórico</span>
                                 {% endif %}
                             </td>
-                            <td>
-                                <a href="{% url 'destino_detail' destino.pk %}" class="btn btn-sm btn-outline-info" title="Ver detalle">Ver</a>
-                                {% if user.puede_editar %}
-                                <a href="{% url 'destino_update' destino.pk %}" class="btn btn-sm btn-outline-warning" title="Editar">Editar</a>
-                                {% endif %}
-                                {% if user.puede_eliminar %}
-                                <a href="{% url 'destino_delete' destino.pk %}" class="btn btn-sm btn-outline-danger" title="Eliminar">Eliminar</a>
-                                {% endif %}
+                            <td class="text-center">
+                                <span class="badge bg-primary rounded-pill">{{ unidad.personal_activo_count }}</span>
+                            </td>
+                            <td class="text-end">
+                                <a href="{% url 'destino_unidad_personal_list' unidad.pk %}" class="btn btn-sm btn-outline-primary">
+                                    Ver más información
+                                </a>
                             </td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="8" class="text-center text-muted py-5">
-                                <p>No hay destinos registrados.</p>
-                                {% if user.puede_crear %}
-                                <a href="{% url 'destino_create' %}" class="btn btn-primary btn-sm">
-                                    Registrar Primer Destino
-                                </a>
-                                {% endif %}
-                            </td>
+                            <td colspan="5" class="text-center text-muted py-5">No hay unidades que coincidan con la búsqueda o el filtro seleccionado.</td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -117,17 +100,11 @@
     <nav class="mt-3">
         <ul class="pagination pagination-sm justify-content-center">
             {% if page_obj.has_previous %}
-            <li class="page-item">
-                <a class="page-link" href="?page={{ page_obj.previous_page_number }}&buscar={{ buscar }}&estado={{ estado }}">‹</a>
-            </li>
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&buscar={{ buscar|urlencode }}&estado={{ estado }}">‹</a></li>
             {% endif %}
-            <li class="page-item disabled">
-                <span class="page-link">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
-            </li>
+            <li class="page-item disabled"><span class="page-link">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span></li>
             {% if page_obj.has_next %}
-            <li class="page-item">
-                <a class="page-link" href="?page={{ page_obj.next_page_number }}&buscar={{ buscar }}&estado={{ estado }}">›</a>
-            </li>
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&buscar={{ buscar|urlencode }}&estado={{ estado }}">›</a></li>
             {% endif %}
         </ul>
     </nav>

@@ -11,7 +11,7 @@
             <div class="subtitle">{{ persona.grado.nombre }} — {{ persona.unidad.nombre }} — {{ persona.estado_actual.nombre }}</div>
         </div>
         <div class="d-flex gap-1">
-            {% if user.puede_crear %}
+            {% if user.puede_crear and not user.es_administrador %}
             <a href="{% url 'destino_personal_create' persona.pk %}" class="btn btn-primary btn-sm">Nuevo Destino</a>
             {% endif %}
             <a href="{% url 'personal_detail' persona.pk %}" class="btn btn-outline-secondary btn-sm">Ver Personal</a>
@@ -47,7 +47,7 @@
                 </div>
                 <div class="col-md-2 d-flex gap-1">
                     <a href="{% url 'destino_detail' destino.pk %}" class="btn btn-sm btn-outline-info">Ver</a>
-                    {% if user.puede_editar %}
+                    {% if user.puede_editar and not user.es_administrador %}
                     <a href="{% url 'destino_update' destino.pk %}" class="btn btn-sm btn-outline-warning">Editar</a>
                     {% endif %}
                 </div>
@@ -94,10 +94,10 @@
                         </td>
                         <td>
                             <a href="{% url 'destino_detail' destino.pk %}" class="btn btn-sm btn-outline-info">Ver</a>
-                            {% if user.puede_editar %}
+                            {% if user.puede_editar and not user.es_administrador %}
                             <a href="{% url 'destino_update' destino.pk %}" class="btn btn-sm btn-outline-warning">Editar</a>
                             {% endif %}
-                            {% if user.puede_eliminar %}
+                            {% if user.puede_eliminar and not user.es_administrador %}
                             <a href="{% url 'destino_delete' destino.pk %}" class="btn btn-sm btn-outline-danger">Eliminar</a>
                             {% endif %}
                         </td>
@@ -113,7 +113,7 @@
         <div class="panel-body text-center text-muted py-5">
             <h6>Sin destinos registrados</h6>
             <p>Este personal aún no tiene destinos asignados.</p>
-            {% if user.puede_crear %}
+            {% if user.puede_crear and not user.es_administrador %}
             <a href="{% url 'destino_personal_create' persona.pk %}" class="btn btn-primary btn-sm">
                 Registrar Primer Destino
             </a>

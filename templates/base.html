@@ -1,3 +1,4 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -5,32 +6,40 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Sistema UTEPPI{% endblock %}</title>
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <link href="{% static 'vendor/bootstrap-5.3.2/css/bootstrap.min.css' %}" rel="stylesheet">
+    <script src="{% static 'vendor/bootstrap-5.3.2/js/bootstrap.bundle.min.js' %}"></script>
 
     <style>
         :root {
             --sidebar-width: 200px;
             --sidebar-width-collapsed: 56px;
+            --navy-900: #102033;
+            --navy-800: #172b42;
+            --navy-700: #244566;
+            --bs-primary: #244566;
+            --bs-primary-rgb: 36, 69, 102;
+            --bs-link-color: #244566;
+            --bs-link-hover-color: #172b42;
         }
 
         html, body { height: 100%; }
         body { background-color: #f4f6f9; font-size: .88rem; }
 
         .app-shell {
-            display: flex;
             min-height: 100vh;
         }
 
         .app-sidebar {
             width: var(--sidebar-width);
             min-width: var(--sidebar-width);
-            background: linear-gradient(180deg, #0f1729 0%, #1a2234 100%);
+            background: linear-gradient(180deg, var(--navy-900) 0%, var(--navy-800) 100%);
             color: #fff;
-            position: sticky;
+            position: fixed;
+            left: 0;
             top: 0;
             height: 100vh;
             overflow-y: auto;
+            z-index: 20;
             transition: width .2s ease, min-width .2s ease;
         }
 
@@ -54,7 +63,7 @@
         .brand-mark {
             width: 26px; height: 26px;
             border-radius: 6px;
-            background: #3b82f6;
+            background: #355b80;
             flex-shrink: 0;
         }
 
@@ -81,13 +90,21 @@
             flex-shrink: 0;
         }
 
+        .sidebar-icon-image {
+            width: 22px;
+            height: 22px;
+            object-fit: contain;
+            flex-shrink: 0;
+            filter: brightness(0) invert(1);
+        }
+
         .sidebar-link:hover {
             background-color: rgba(255,255,255,.06);
             color: #e5e9f0;
         }
 
         .sidebar-link.active {
-            background-color: #3b82f6;
+            background-color: var(--navy-700);
             color: #fff;
         }
         .sidebar-link.active .sidebar-icon { border-color: #fff; }
@@ -109,7 +126,7 @@
         .sidebar-avatar {
             width: 26px; height: 26px;
             border-radius: 50%;
-            background: #3b82f6;
+            background: #355b80;
             color: #fff;
             display: flex;
             align-items: center;
@@ -136,25 +153,44 @@
             .sidebar-brand { justify-content: center; padding: 12px 0; }
             .sidebar-footer { display: flex; flex-direction: column; align-items: center; }
             .sidebar-user { margin-bottom: 8px; }
+            .app-sidebar.is-open {
+                width: min(260px, 85vw);
+                min-width: min(260px, 85vw);
+                box-shadow: 8px 0 24px rgba(0, 0, 0, .28);
+            }
+            .app-sidebar.is-open .sidebar-label,
+            .app-sidebar.is-open .brand-text,
+            .app-sidebar.is-open .sidebar-user span:not(.sidebar-avatar),
+            .app-sidebar.is-open .sidebar-user .badge { display: inline; }
+            .app-sidebar.is-open .sidebar-user .sidebar-avatar { display: flex; }
+            .app-sidebar.is-open .sidebar-link { justify-content: flex-start; padding: 9px 10px; }
+            .app-sidebar.is-open .sidebar-brand { justify-content: flex-start; padding: 16px; }
+            .app-sidebar.is-open .sidebar-footer { display: block; }
         }
 
-        .app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .app-main {
+            min-height: 100vh;
+            min-width: 0;
+            margin-left: var(--sidebar-width);
+            display: flex;
+            flex-direction: column;
+        }
 
         .app-topbar {
             background-color: #fff;
             border-bottom: 1px solid #eceff3;
             padding: 10px 18px;
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: start;
             gap: 12px;
-            justify-content: space-between;
             position: sticky;
             top: 0;
             z-index: 10;
         }
 
-        .topbar-title-group { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+        .topbar-title-group { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-width: 0; }
+        .topbar-title-group .btn-group { display: flex; flex-wrap: wrap; gap: 6px; }
 
         .topbar-title {
             color: #1a2234;
@@ -167,21 +203,37 @@
         }
 
         .topmenu-link {
-            display: inline-block;
-            padding: 5px 12px;
-            border-radius: 16px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 120px;
+            min-height: 34px;
+            max-width: 220px;
+            padding: 6px 12px;
+            border-radius: 8px;
             font-size: .76rem;
             font-weight: 500;
+            line-height: 1.25;
+            text-align: center;
             color: #5c6577;
             text-decoration: none;
             background-color: #f6f7f9;
             border: 1px solid transparent;
-            margin: 2px;
+            margin: 0;
         }
 
-        .topmenu-link:hover { background-color: #eaf2ff; color: #2563eb; }
-        .topmenu-link.active { background-color: #3b82f6; color: #fff; }
+        .topmenu-link:hover { background-color: #e8eef4; color: var(--navy-800); }
+        .topmenu-link.active { background-color: var(--navy-700); border-color: var(--navy-700); color: #fff; }
         .topmenu-link.disabled { opacity: .45; cursor: not-allowed; pointer-events: none; }
+
+        .btn-primary {
+            --bs-btn-bg: var(--navy-700);
+            --bs-btn-border-color: var(--navy-700);
+            --bs-btn-hover-bg: var(--navy-800);
+            --bs-btn-hover-border-color: var(--navy-800);
+            --bs-btn-active-bg: var(--navy-900);
+            --bs-btn-active-border-color: var(--navy-900);
+        }
 
         .topbar-user {
             display: flex;
@@ -190,16 +242,35 @@
             font-size: .78rem;
             color: #5c6577;
             white-space: nowrap;
+            justify-self: end;
+            align-self: start;
         }
         .topbar-user .badge { font-size: .62rem; }
         .topbar-user .btn { font-size: .76rem; padding: 4px 10px; }
 
         .app-content { padding: 16px; flex: 1; }
 
+        .sidebar-toggle {
+            display: none;
+            min-height: 34px;
+            padding: 5px 10px;
+            border: 1px solid #d8dee8;
+            border-radius: 8px;
+            background: #fff;
+            color: #344054;
+            font-size: .8rem;
+        }
+
         @media (max-width: 767.98px) {
-            .app-topbar { padding: 8px 10px; }
+            .app-topbar { padding: 8px 10px; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
             .app-content { padding: 10px 8px; }
             .topbar-title { border-right: none; padding-right: 0; }
+            .app-main { margin-left: var(--sidebar-width-collapsed); }
+            .topbar-title-group { gap: 8px; }
+            .topmenu-link { min-width: 104px; max-width: 180px; }
+            .sidebar-toggle { display: inline-flex; align-items: center; justify-content: center; }
+            .topbar-user { gap: 4px; font-size: .7rem; }
+            .topbar-user .badge { font-size: .56rem; }
         }
 
         .border-left-primary { border-left: 4px solid #4e73df !important; }
@@ -268,7 +339,7 @@
         .card.bg-light { background-color: #f8f9fa !important; border: 1px solid #e9ecef; }
 
         .login-container {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #26321f 0%, #4b5c37 100%);
             min-height: 100vh;
             display: flex;
             align-items: center;
@@ -293,17 +364,17 @@
         }
     </style>
 
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/themes/material_blue.css">
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/es.js"></script>
+    <link rel="stylesheet" href="{% static 'vendor/flatpickr/flatpickr.min.css' %}">
+    <link rel="stylesheet" href="{% static 'vendor/flatpickr/themes/material_blue.css' %}">
+    <script src="{% static 'vendor/flatpickr/flatpickr.min.js' %}"></script>
+    <script src="{% static 'vendor/flatpickr/l10n/es.js' %}"></script>
 
     <style>
         .flatpickr-input { background-color: #fff !important; cursor: pointer; }
         .date-wrapper { position: relative; display: block; }
         .date-wrapper .flatpickr-input { padding-right: 2.4rem; }
         .date-wrapper::after {
-            content: "📅"; position: absolute; right: 0.65rem; top: 50%;
+             position: absolute; right: 0.65rem; top: 50%;
             transform: translateY(-50%); pointer-events: none; font-size: 1rem; line-height: 1;
         }
         .flatpickr-calendar { border-radius: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.15); border: 1px solid #dee2e6; font-family: inherit; }
@@ -369,17 +440,22 @@
     {% if user.is_authenticated %}
     <div class="app-shell">
 
-        <nav class="app-sidebar">
+        <nav class="app-sidebar" id="app-sidebar" aria-label="Navegación principal">
             {% include 'includes/sidebar_content.html' %}
         </nav>
 
         <div class="app-main">
             <header class="app-topbar">
                 <div class="topbar-title-group">
+                    <button type="button" class="sidebar-toggle" aria-controls="app-sidebar"
+                            aria-expanded="false" aria-label="Abrir menú de navegación">
+                        <span aria-hidden="true">☰</span><span class="ms-1">Menú</span>
+                    </button>
                     {% include 'includes/top_menu.html' %}
                 </div>
                 <div class="topbar-user">
-                    <span>{{ user.username }}</span>
+                    {% firstof user.first_name user.personal.nombres user.username as nombre_usuario %}
+                    <span>{{ nombre_usuario|truncatewords:1 }}</span>
                     {% if user.es_administrador %}
                         <span class="badge bg-danger">Admin</span>
                     {% elif user.es_oficial_administrativo %}
@@ -389,7 +465,6 @@
                     {% else %}
                         <span class="badge bg-secondary">Temporal</span>
                     {% endif %}
-                    <a class="btn btn-outline-secondary btn-sm" href="{% url 'logout' %}">Salir</a>
                 </div>
             </header>
 
@@ -398,6 +473,107 @@
                 {% block content %}{% endblock %}
             </main>
         </div>
+        {% if user.puede_aprobar_permisos and user.puede_crear and not user.es_administrador %}
+        <aside id="solicitudes-toast" class="solicitudes-toast" role="status" aria-live="polite" hidden
+               data-url="{% url 'notificaciones_solicitudes' %}"
+               data-solicitudes-url="{% url 'permiso_list' %}"
+               data-autoregistros-url="{% url 'autoregistro:lista_temporales' %}?estado=completado">
+            <button type="button" class="solicitudes-toast-close" aria-label="Cerrar aviso">&times;</button>
+            <strong class="solicitudes-toast-title">Nuevas solicitudes</strong>
+            <div class="solicitudes-toast-message"></div>
+            <div class="solicitudes-toast-links"></div>
+        </aside>
+        <style>
+            .solicitudes-toast {
+                position: fixed; right: 20px; bottom: 20px; z-index: 1100;
+                width: min(360px, calc(100vw - 28px)); padding: 16px 42px 16px 16px;
+                border: 1px solid #bfdbfe; border-left: 4px solid #2563eb; border-radius: 12px;
+                background: #fff; box-shadow: 0 12px 36px rgba(15,23,41,.2); color: #1a2234;
+                animation: solicitudes-toast-in .2s ease-out;
+            }
+            .solicitudes-toast[hidden] { display: none; }
+            .solicitudes-toast-title { display: block; margin-bottom: 4px; }
+            .solicitudes-toast-message { color: #596579; font-size: .84rem; }
+            .solicitudes-toast-links { display: flex; gap: 12px; margin-top: 8px; font-size: .8rem; }
+            .solicitudes-toast-close { position: absolute; top: 6px; right: 10px; border: 0; background: transparent; font-size: 1.4rem; color: #667085; }
+            @keyframes solicitudes-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+            @media (max-width: 575.98px) { .solicitudes-toast { right: 10px; bottom: 10px; } }
+        </style>
+        <script>
+        (function () {
+            const toast = document.getElementById('solicitudes-toast');
+            if (!toast) return;
+            const seenKey = 'uteppi-solicitud-alerts-v1';
+            let seen = null;
+            try { seen = JSON.parse(sessionStorage.getItem(seenKey) || 'null'); } catch (_) {}
+            const title = toast.querySelector('.solicitudes-toast-title');
+            const message = toast.querySelector('.solicitudes-toast-message');
+            const links = toast.querySelector('.solicitudes-toast-links');
+            let hideTimer;
+
+            function remember(value) {
+                try { sessionStorage.setItem(seenKey, JSON.stringify(value)); } catch (_) {}
+            }
+
+            function showAlert(nuevaSolicitud, nuevoAutoregistro, data) {
+                const avisos = [];
+                links.replaceChildren();
+                if (nuevaSolicitud) {
+                    avisos.push(data.solicitudes_pendientes > 0
+                        ? `Hay ${data.solicitudes_pendientes} solicitud(es) de permiso o licencia por revisar.`
+                        : 'Se recibió una solicitud de permiso o licencia.');
+                    const link = document.createElement('a');
+                    link.href = toast.dataset.solicitudesUrl;
+                    link.textContent = 'Ver solicitudes';
+                    links.appendChild(link);
+                }
+                if (nuevoAutoregistro) {
+                    avisos.push(data.autoregistros_pendientes > 0
+                        ? `Hay ${data.autoregistros_pendientes} autorregistro(s) listo(s) para aprobar.`
+                        : 'Se recibió un autorregistro para revisión.');
+                    const link = document.createElement('a');
+                    link.href = toast.dataset.autoregistrosUrl;
+                    link.textContent = 'Revisar autorregistros';
+                    links.appendChild(link);
+                }
+                title.textContent = 'Solicitudes por revisar';
+                message.textContent = avisos.join(' ');
+                toast.hidden = false;
+                window.clearTimeout(hideTimer);
+                hideTimer = window.setTimeout(function () { toast.hidden = true; }, 12000);
+            }
+
+            toast.querySelector('.solicitudes-toast-close').addEventListener('click', function () {
+                toast.hidden = true;
+                window.clearTimeout(hideTimer);
+            });
+
+            async function checkSolicitudes() {
+                try {
+                    const response = await fetch(toast.dataset.url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                    if (!response.ok) return;
+                    const data = await response.json();
+                    const current = { solicitud: data.ultima_solicitud || '', autoregistro: data.ultimo_autoregistro || '' };
+                    if (!seen) {
+                        seen = current;
+                        remember(seen);
+                        showAlert(data.solicitudes_pendientes > 0, data.autoregistros_pendientes > 0, data);
+                        return;
+                    }
+                    const nuevaSolicitud = current.solicitud && current.solicitud > (seen.solicitud || '');
+                    const nuevoAutoregistro = current.autoregistro && current.autoregistro > (seen.autoregistro || '');
+                    seen = current;
+                    remember(seen);
+                    if (!nuevaSolicitud && !nuevoAutoregistro) return;
+                    showAlert(nuevaSolicitud, nuevoAutoregistro, data);
+                } catch (_) { /* Se reintentará en el siguiente ciclo. */ }
+            }
+
+            checkSolicitudes();
+            window.setInterval(checkSolicitudes, 20000);
+        })();
+        </script>
+        {% endif %}
     </div>
 
     {% else %}
@@ -408,6 +584,42 @@
 
     {% include 'includes/footer.html' %}
 
+    <script src="{% static 'js/personal-autocomplete.js' %}" defer></script>
+    <script>
+        (function () {
+            const sidebar = document.getElementById('app-sidebar');
+            const toggle = document.querySelector('.sidebar-toggle');
+            if (!sidebar || !toggle) return;
+
+            function setSidebarOpen(open) {
+                sidebar.classList.toggle('is-open', open);
+                toggle.setAttribute('aria-expanded', String(open));
+                toggle.setAttribute('aria-label', open ? 'Cerrar menú de navegación' : 'Abrir menú de navegación');
+            }
+
+            toggle.addEventListener('click', function () {
+                setSidebarOpen(!sidebar.classList.contains('is-open'));
+            });
+            sidebar.querySelectorAll('a').forEach(function (link) {
+                link.addEventListener('click', function () { setSidebarOpen(false); });
+            });
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape') setSidebarOpen(false);
+            });
+            document.addEventListener('click', function (event) {
+                if (
+                    sidebar.classList.contains('is-open') &&
+                    !sidebar.contains(event.target) &&
+                    !toggle.contains(event.target)
+                ) {
+                    setSidebarOpen(false);
+                }
+            });
+            window.addEventListener('resize', function () {
+                if (window.innerWidth > 767.98) setSidebarOpen(false);
+            });
+        })();
+    </script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

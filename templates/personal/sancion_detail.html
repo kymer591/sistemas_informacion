@@ -10,7 +10,7 @@
         <div class="col-md-6">
             <div class="card">
                 <div class="card-header bg-danger text-white">
-                    <h5 class="mb-0">⚖️ Detalle de la Sanción</h5>
+                    <h5 class="mb-0"> Detalle de la Sanción</h5>
                 </div>
                 <div class="card-body">
                     <div class="row">
@@ -76,7 +76,7 @@
             {% if sancion.documento_referencia %}
             <div class="card mt-3">
                 <div class="card-header">
-                    <h6 class="mb-0">📎 Documentación</h6>
+                    <h6 class="mb-0"> Documentación</h6>
                 </div>
                 <div class="card-body">
                     <p><strong>Documento Referencia:</strong> {{ sancion.documento_referencia }}</p>
@@ -89,7 +89,7 @@
             <!-- Información de Registro -->
             <div class="card">
                 <div class="card-header">
-                    <h6 class="mb-0">📋 Información de Registro</h6>
+                    <h6 class="mb-0"> Información de Registro</h6>
                 </div>
                 <div class="card-body">
                     <p><strong>Registrado por:</strong> {{ sancion.registrado_por.username|default:"Sistema" }}</p>
@@ -104,19 +104,17 @@
             <!-- Acciones -->
             <div class="card mt-3">
                 <div class="card-header">
-                    <h6 class="mb-0">🛠️ Acciones</h6>
+                    <h6 class="mb-0"> Acciones</h6>
                 </div>
                 <div class="card-body">
                     <div class="d-grid gap-2">
                         <a href="{% url 'sancion_list' %}" class="btn btn-secondary">
                             ↩️ Volver al Listado
                         </a>
-                        <a href="{% url 'sancion_update' sancion.pk %}" class="btn btn-warning">
-                            ✏️ Editar Sanción
+                        <a href="{% url 'sancion_update' sancion.pk %}" class="btn btn-warning"> Editar Sanción
                         </a>
                         {% include 'documentos/_boton_memo.html' with origen='sancion' pk=sancion.pk clase='btn btn-primary' %}
-                        <a href="{% url 'kardex_create' sancion.personal.pk %}" class="btn btn-info">
-                            📒 Agregar al Kardex
+                        <a href="{% url 'kardex_create' sancion.personal.pk %}" class="btn btn-info"> Agregar al Kardex
                         </a>
                     </div>
                 </div>
@@ -125,16 +123,14 @@
             <!-- Kardex Automático -->
             <div class="card mt-3">
                 <div class="card-header">
-                    <h6 class="mb-0">💡 Sugerencia</h6>
+                    <h6 class="mb-0"> Sugerencia</h6>
                 </div>
                 <div class="card-body">
                     <p class="small text-muted">
-                        <strong>¿Registrar en el Kardex?</strong><br>
-                        Esta sanción puede ser registrada automáticamente en el 
+                        <strong>¿Registrar en el Kardex?</strong><br> Esta sanción puede ser registrada automáticamente en el 
                         historial del personal para mantener un seguimiento completo.
                     </p>
-                    <a href="{% url 'kardex_create' sancion.personal.pk %}" class="btn btn-sm btn-outline-info w-100">
-                        📒 Agregar al Kardex del Personal
+                    <a href="{% url 'kardex_create' sancion.personal.pk %}" class="btn btn-sm btn-outline-info w-100"> Agregar al Kardex del Personal
                     </a>
                 </div>
             </div>

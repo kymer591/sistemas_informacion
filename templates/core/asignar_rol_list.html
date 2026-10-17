@@ -228,10 +228,13 @@ document.addEventListener('DOMContentLoaded', function() {
         const alert = document.createElement('div');
         alert.className = `alert alert-${type} alert-dismissible fade show position-fixed top-0 start-50 translate-middle-x mt-3`;
         alert.style.zIndex = '9999';
-        alert.innerHTML = `
-            ${message}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        `;
+        alert.appendChild(document.createTextNode(message));
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'btn-close';
+        close.setAttribute('data-bs-dismiss', 'alert');
+        close.setAttribute('aria-label', 'Cerrar');
+        alert.appendChild(close);
         document.body.appendChild(alert);
 
         setTimeout(() => {

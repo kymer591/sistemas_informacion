@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Resumen estadístico de personal{% endblock %}
+
+{% block content %}
+<div class="container-fluid resumen-personal">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 no-print">
+        <a href="{% url 'reportes:reporte_personal' %}" class="btn btn-outline-secondary btn-sm">Volver al reporte</a>
+        <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">Imprimir / Guardar como PDF</button>
+    </div>
+
+    <header class="resumen-encabezado">
+        <img src="{% static 'image/reportes/escudo_policia.png' %}" alt="Escudo de la Policía Boliviana">
+        <div>
+            <div class="institucion">POLICÍA BOLIVIANA</div>
+            <div>UNIDAD TECNOLÓGICA POLICIAL</div>
+            <div>PREVENTIVA E INVESTIGATIVA</div>
+        </div>
+        <div class="fecha">Generado: {{ fecha_generacion|date:"d/m/Y" }}</div>
+    </header>
+
+    <div class="text-center mb-3">
+        <h3 class="mb-1">REPORTE RESUMIDO DE PERSONAL</h3>
+        <div class="text-muted">Resumen estadístico según los filtros seleccionados</div>
+    </div>
+
+    <section class="filtros-aplicados mb-3">
+        <strong>Filtros:</strong>
+        {% for nombre, valor in filtros.items %}<span>{{ nombre }}: {{ valor }}</span>{% endfor %}
+    </section>
+
+    <section class="resumen-cifras mb-4">
+        <h5>Resumen general</h5>
+        <ul class="lista-cifras">
+            <li><span>Total de personal</span><strong>{{ total }}</strong></li>
+            <li><span>Masculino</span><strong>{{ masculino }}</strong></li>
+            <li><span>Femenino</span><strong>{{ femenino }}</strong></li>
+            <li><span>De carrera</span><strong>{{ carrera }}</strong></li>
+            <li><span>De servicio</span><strong>{{ servicio }}</strong></li>
+        </ul>
+    </section>
+
+    <div class="row g-3">
+        {% for grupo in grupos %}
+        <div class="col-md-6">
+            <section class="tabla-resumen">
+                <h5>{{ grupo.titulo }}</h5>
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Categoría</th><th class="text-end">Cantidad</th><th class="text-end">%</th></tr></thead>
+                    <tbody>
+                        {% for fila in grupo.filas %}
+                        <tr><td>{{ fila.nombre }}</td><td class="text-end">{{ fila.cantidad }}</td><td class="text-end">{{ fila.porcentaje|floatformat:1 }}%</td></tr>
+                        {% empty %}
+                        <tr><td colspan="3" class="text-center text-muted">Sin registros</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<style>
+    .resumen-encabezado { display:flex; align-items:center; gap:1rem; border-bottom:2px solid #17365d; padding:0 0 1rem; margin-bottom:1.5rem; position:relative; }
+    .resumen-encabezado img { width:76px; height:76px; object-fit:contain; }
+    .resumen-encabezado .institucion { font-weight:700; font-size:1.05rem; }
+    .resumen-encabezado .fecha { margin-left:auto; align-self:flex-end; color:#555; font-size:.85rem; }
+    .filtros-aplicados { display:flex; flex-wrap:wrap; gap:.5rem 1rem; padding:.7rem; background:#f2f5f9; border-radius:.35rem; font-size:.85rem; }
+    .resumen-cifras h5 { margin-bottom:.3rem; color:#17365d; font-size:1rem; }
+    .lista-cifras { display:flex; flex-wrap:wrap; gap:.25rem 1.5rem; margin:0; padding:.45rem 0; list-style:none; border-top:1px solid #9ba8b8; border-bottom:1px solid #9ba8b8; }
+    .lista-cifras li { display:flex; gap:.4rem; align-items:baseline; font-size:.88rem; }
+    .lista-cifras li:first-child { font-weight:700; }
+    .lista-cifras strong { color:#17365d; }
+    .tabla-resumen { height:100%; }
+    .tabla-resumen h5 { color:#17365d; font-size:.95rem; padding-bottom:.25rem; border-bottom:1px solid #9ba8b8; }
+    .tabla-resumen thead { border-bottom:1px solid #adb8c5; }
+    .tabla-resumen .table > :not(caption) > * > * { padding:.25rem .35rem; }
+    @media print {
+        @page { size:A4 portrait; margin:14mm; }
+        .no-print, .app-sidebar, .app-topbar, .sidebar-overlay { display:none !important; }
+        .app-main { margin:0 !important; }
+        .container-fluid { max-width:none !important; padding:0 !important; }
+        .resumen-encabezado { margin-bottom:1rem; }
+        .resumen-personal { color:#111; font-size:10pt; }
+        .resumen-cifras, .tabla-resumen { break-inside:avoid; }
+        .tabla-resumen h5 { font-size:9pt; }
+        .table { font-size:8pt; }
+    }
+</style>
+{% endblock %}

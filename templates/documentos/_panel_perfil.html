@@ -95,6 +95,21 @@
             .catch(() => { btn.disabled = false; alert('No se pudo emitir el documento. Intente de nuevo.'); });
     });
 
+    document.addEventListener('submit', function (e) {
+        const up = e.target.closest('#formSubirFirma, #formQuitarFirma');
+        if (!up) return;
+        e.preventDefault();
+        if (up.id === 'formQuitarFirma' && !confirm('¿Quitar la imagen de la firma?')) return;
+        fetch(up.action, {method: 'POST', body: new FormData(up), headers: AJAX})
+            .then(r => r.json())
+            .then(j => {
+                if (j.ok) { cargarPanel(); return; }
+                const err = panel.querySelector('[data-firma-upload-error]');
+                if (err) { err.textContent = j.error || 'No se pudo completar la operación.'; err.classList.remove('d-none'); }
+            })
+            .catch(() => alert('No se pudo completar la operación.'));
+    });
+
     modalEl.addEventListener('hidden.bs.modal', function () { body.innerHTML = ''; });
     cargarPanel();
 })();

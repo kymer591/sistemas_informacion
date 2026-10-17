@@ -1,3 +1,4 @@
+{% if not solo_consulta %}
 <div class="mb-3">
     <div class="fw-bold small text-uppercase text-muted mb-1">Emitir un memorándum</div>
     <table class="table table-sm align-middle mb-0">
@@ -23,6 +24,7 @@
         </tbody>
     </table>
 </div>
+{% endif %}
 
 <div>
     <div class="fw-bold small text-uppercase text-muted mb-1">Emitidos</div>
@@ -45,5 +47,35 @@
         {% endfor %}
         </tbody>
     </table>
-    <div class="text-end mt-2"><a href="{% url 'documentos:lista' %}" class="small">Ver listado general de documentos</a></div>
+    {% if not solo_consulta %}<div class="text-end mt-2"><a href="{% url 'documentos:lista' %}" class="small">Ver listado general de documentos</a></div>{% endif %}
 </div>
+
+{% if es_admin %}
+<div class="mt-3 pt-3 border-top">
+    <div class="fw-bold small text-uppercase text-muted mb-1">Imagen de la firma electrónica</div>
+    {% if firma %}
+        <img src="{% url 'documentos:firma_imagen' persona.pk %}?v={{ firma.fecha_subida|date:'U' }}" alt="Firma"
+             style="max-height:70px;max-width:260px;border:1px dashed #bbb;background:#fff;padding:4px">
+        <div class="small text-muted">Cargada el {{ firma.fecha_subida|date:"d/m/Y H:i" }}</div>
+    {% else %}
+        <div class="small text-muted">Sin firma cargada.</div>
+    {% endif %}
+    {% if not solo_consulta %}<form id="formSubirFirma" method="post" enctype="multipart/form-data"
+          action="{% url 'documentos:subir_firma' persona.pk %}" class="d-flex gap-2 mt-2">
+        {% csrf_token %}
+        <input type="file" name="imagen" accept="image/png,image/jpeg,image/webp" class="form-control form-control-sm" required>
+        <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">{% if firma %}Reemplazar{% else %}Subir firma{% endif %}</button>
+    </form>{% endif %}
+    {% if firma %}
+    {% if not solo_consulta %}<form id="formQuitarFirma" method="post" action="{% url 'documentos:quitar_firma' persona.pk %}" class="mt-1">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-link text-danger p-0">Quitar firma</button>
+    </form>{% endif %}
+    {% endif %}
+    <div class="text-danger small mt-1 d-none" data-firma-upload-error></div>
+    <div class="small text-muted mt-1">
+        Foto o escaneo de la firma sobre papel blanco (PNG, JPG o WEBP, máx. 3 MB). El fondo claro se quita solo.
+        Se estampa únicamente en los documentos que esta persona firma electrónicamente, y no es visible para nadie más que administradores.
+    </div>
+</div>
+{% endif %}

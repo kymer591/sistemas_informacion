@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from django.core.exceptions import ValidationError
 
 class PersonalPolicial(models.Model):
     GENERO_CHOICES = [
@@ -13,7 +14,7 @@ class PersonalPolicial(models.Model):
     expedido = models.CharField(max_length=5, default='LP')
     nombres = models.CharField(max_length=100)
     apellido_paterno = models.CharField(max_length=100)
-    apellido_materno = models.CharField(max_length=100)
+    apellido_materno = models.CharField(max_length=100, blank=True)
     fecha_nacimiento = models.DateField()
     genero = models.CharField(max_length=1, choices=GENERO_CHOICES)
     
@@ -72,7 +73,9 @@ class PersonalPolicial(models.Model):
         return f"{self.grado.abreviatura} {self.nombres} {self.apellido_paterno}"
 
     def nombre_completo(self):
-        return f"{self.nombres} {self.apellido_paterno} {self.apellido_materno}"
+        return ' '.join(part for part in (
+            self.nombres, self.apellido_paterno, self.apellido_materno
+        ) if part)
 
 class KardexDigital(models.Model):
     TIPO_REGISTRO_CHOICES = [
@@ -212,11 +215,13 @@ class FelicitacionAplicada(models.Model):
 
 class DestinoPolicial(models.Model):
     TIPO_DESTINO_CHOICES = [
-        ('asignacion',   'Asignación de Unidad'),
+        ('asignacion',   'Asignación de Unidad (permanente)'),
         ('comision',     'Comisión de Servicio'),
         ('destacamento', 'Destacamento'),
         ('capacitacion', 'Capacitación'),
-        ('temporal',     'Destino Temporal'),
+        ('comision_estudios', 'Comisión de Estudios'),
+        ('delegacion',   'Delegación'),
+        ('temporal',     'Otro Destino Temporal'),
     ]
 
     personal        = models.ForeignKey(PersonalPolicial, on_delete=models.CASCADE, related_name='destinos')
@@ -224,7 +229,11 @@ class DestinoPolicial(models.Model):
     unidad_destino  = models.ForeignKey('catalogos.Unidad', on_delete=models.PROTECT, null=True, blank=True, related_name='destinos_asignados')
     lugar_destino   = models.CharField(max_length=200, help_text='Ciudad, departamento o lugar específico')
     fecha_inicio    = models.DateField()
-    fecha_fin       = models.DateField(null=True, blank=True, help_text='Dejar vacío si es indefinido')
+    fecha_fin       = models.DateField(
+        null=True,
+        blank=True,
+        help_text='Obligatoria para destinos temporales; solo la asignación permanente puede quedar indefinida.',
+    )
     activo          = models.BooleanField(default=True)
     descripcion     = models.TextField(help_text='Motivo o detalle del destino')
     numero_resolucion = models.CharField(max_length=100, blank=True, null=True, help_text='N° de resolución o documento')
@@ -239,6 +248,25 @@ class DestinoPolicial(models.Model):
 
     def __str__(self):
         return f"{self.personal} → {self.lugar_destino} ({self.get_tipo_destino_display()})"
+
+    def clean(self):
+        super().clean()
+        es_temporal = (
+            self.tipo_destino != 'asignacion'
+            or (self.unidad_destino_id and self.unidad_destino.es_temporal)
+        )
+        if es_temporal and not self.fecha_fin:
+            raise ValidationError({'fecha_fin': 'La fecha de finalización es obligatoria para los destinos temporales.'})
+        if self.fecha_inicio and self.fecha_fin and self.fecha_fin < self.fecha_inicio:
+            raise ValidationError({'fecha_fin': 'La fecha de finalización no puede ser anterior a la fecha de inicio.'})
+        if (
+            self.unidad_destino_id
+            and self.unidad_destino.es_temporal
+            and self.fecha_fin
+            and self.unidad_destino.fecha_fin
+            and self.fecha_fin > self.unidad_destino.fecha_fin
+        ):
+            raise ValidationError({'fecha_fin': 'La asignación no puede finalizar después de la vigencia del destino temporal.'})
 
     @property
     def duracion(self):

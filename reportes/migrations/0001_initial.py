@@ -18,7 +18,7 @@ class Migration(migrations.Migration):
             name='BitacoraLog',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('accion', models.CharField(choices=[('LOGIN', '🔐 Inicio de sesión'), ('LOGOUT', '🚪 Cierre de sesión'), ('CREAR', '➕ Crear'), ('EDITAR', '✏️ Editar'), ('ELIMINAR', '🗑️ Eliminar'), ('VER', '👁️ Ver'), ('ERROR', '❌ Error'), ('OTRO', '⚙️ Otro')], max_length=20, verbose_name='Acción')),
+                ('accion', models.CharField(choices=[('LOGIN', ' Inicio de sesión'), ('LOGOUT', ' Cierre de sesión'), ('CREAR', ' Crear'), ('EDITAR', ' Editar'), ('ELIMINAR', ' Eliminar'), ('VER', ' Ver'), ('ERROR', ' Error'), ('OTRO', ' Otro')], max_length=20, verbose_name='Acción')),
                 ('modulo', models.CharField(choices=[('personal', 'Personal'), ('destinos', 'Destinos'), ('catalogos', 'Catálogos'), ('permisos', 'Permisos'), ('sanciones', 'Sanciones'), ('felicitaciones', 'Felicitaciones'), ('kardex', 'Kardex'), ('usuarios', 'Usuarios'), ('reportes', 'Reportes'), ('sistema', 'Sistema')], default='sistema', max_length=30, verbose_name='Módulo')),
                 ('descripcion', models.TextField(verbose_name='Descripción')),
                 ('objeto_id', models.CharField(blank=True, max_length=50, null=True, verbose_name='ID del objeto')),

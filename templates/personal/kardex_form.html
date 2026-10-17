@@ -5,13 +5,11 @@
 <nav class="app-navbar">
     <div class="container-fluid">
         <div class="d-flex align-items-center">
-            <h5 class="mb-0 me-4">📒 Kardex — {{ persona.nombre_completo }}</h5>
+            <h5 class="mb-0 me-4"> Kardex — {{ persona.nombre_completo }}</h5>
             <div class="btn-group">
-                <a href="{% url 'kardex_list' persona.pk %}" class="btn btn-outline-info btn-sm">
-                    📋 Ver Historial
+                <a href="{% url 'kardex_list' persona.pk %}" class="btn btn-outline-info btn-sm"> Ver Historial
                 </a>
-                <a href="{% url 'personal_detail' persona.pk %}" class="btn btn-outline-secondary btn-sm">
-                    👤 Ver Personal
+                <a href="{% url 'personal_detail' persona.pk %}" class="btn btn-outline-secondary btn-sm"> Ver Personal
                 </a>
             </div>
         </div>
@@ -25,7 +23,7 @@
         <div class="col-md-9">
             <div class="card shadow-sm">
                 <div class="card-header bg-primary text-white">
-                    <h5 class="mb-0">➕ Nuevo Registro de Kardex</h5>
+                    <h5 class="mb-0"> Nuevo Registro de Kardex</h5>
                 </div>
                 <div class="card-body">
                     <form method="post" id="kardex-form">
@@ -34,7 +32,7 @@
                         <!-- SECCIÓN 1: Datos principales -->
                         <div class="card mb-3 border-secondary">
                             <div class="card-header bg-light">
-                                <strong>📋 Información del Registro</strong>
+                                <strong> Información del Registro</strong>
                             </div>
                             <div class="card-body">
                                 <div class="row">
@@ -52,7 +50,7 @@
                         <!-- SECCIÓN 2: Campos condicionales según tipo -->
                         <div class="card mb-3 border-secondary" id="seccion-cambios">
                             <div class="card-header bg-light">
-                                <strong>🔄 Detalle del Cambio</strong>
+                                <strong> Detalle del Cambio</strong>
                                 <small class="text-muted ms-2">(completar según el tipo de registro)</small>
                             </div>
                             <div class="card-body">
@@ -60,7 +58,7 @@
                                 <!-- Ascenso de grado -->
                                 <div class="row cambio-grupo" id="grupo-grado" style="display:none;">
                                     <div class="col-12 mb-2">
-                                        <span class="badge bg-success">⭐ Ascenso de Grado</span>
+                                        <span class="badge bg-success"> Ascenso de Grado</span>
                                     </div>
                                     <div class="col-md-6">
                                         {{ form.grado_anterior|as_crispy_field }}
@@ -73,7 +71,7 @@
                                 <!-- Traslado de unidad -->
                                 <div class="row cambio-grupo" id="grupo-unidad" style="display:none;">
                                     <div class="col-12 mb-2">
-                                        <span class="badge bg-info">🏢 Traslado de Unidad</span>
+                                        <span class="badge bg-info"> Traslado de Unidad</span>
                                     </div>
                                     <div class="col-md-6">
                                         {{ form.unidad_anterior|as_crispy_field }}
@@ -86,7 +84,7 @@
                                 <!-- Cambio de estado -->
                                 <div class="row cambio-grupo" id="grupo-estado" style="display:none;">
                                     <div class="col-12 mb-2">
-                                        <span class="badge bg-warning text-dark">📝 Cambio de Estado</span>
+                                        <span class="badge bg-warning text-dark"> Cambio de Estado</span>
                                     </div>
                                     <div class="col-md-6">
                                         {{ form.estado_anterior|as_crispy_field }}
@@ -106,7 +104,7 @@
                         <!-- SECCIÓN 3: Documentación -->
                         <div class="card mb-3 border-secondary">
                             <div class="card-header bg-light">
-                                <strong>📎 Documentación</strong>
+                                <strong> Documentación</strong>
                             </div>
                             <div class="card-body">
                                 <div class="row">
@@ -121,8 +119,7 @@
                         </div>
 
                         <div class="d-flex gap-2">
-                            <button type="submit" class="btn btn-success">
-                                💾 Guardar Registro
+                            <button type="submit" class="btn btn-success"> Guardar Registro
                             </button>
                             <a href="{% url 'kardex_list' persona.pk %}" class="btn btn-secondary">
                                 ↩️ Cancelar

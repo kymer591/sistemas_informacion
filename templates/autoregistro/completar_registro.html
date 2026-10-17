@@ -11,11 +11,10 @@
        style="background:linear-gradient(135deg,#2c3e50,#3498db);
               color:white;border-radius:12px;">
     <div class="card-body p-4 d-flex align-items-center gap-4">
-      <div style="font-size:3rem;line-height:1">👮</div>
+      <div style="font-size:3rem;line-height:1"></div>
       <div>
-        <h4 class="mb-1">Bienvenido, {{ personal.nombres }} {{ personal.apellido_paterno }}</h4>
-        <p class="mb-2 opacity-75">
-          Por favor completa tu información personal.<br>
+        <h4 class="mb-1">Bienvenido</h4>
+        <p class="mb-2 opacity-75"> Por favor completa tu información personal.<br>
           <small>Un administrativo revisará tus datos antes de activar tu cuenta.</small>
         </p>
         <!-- Barra de progreso -->
@@ -30,23 +29,29 @@
   <form method="post" enctype="multipart/form-data" novalidate id="form-completar">
     {% csrf_token %}
 
-    <!-- DATOS BASE (solo lectura, puestos por el admin) -->
+    <!-- DATOS DE IDENTIDAD -->
     <div class="card shadow-sm mb-3">
       <div class="card-header bg-light d-flex justify-content-between align-items-center">
-        <strong>🆔 Datos registrados por el sistema</strong>
-        <span class="badge bg-secondary">Solo lectura</span>
+        <strong> Datos registrados por el sistema</strong>
+        <span class="badge bg-secondary">CI verificado por el acceso</span>
       </div>
       <div class="card-body">
         <div class="row g-3">
           <div class="col-md-3">
             <label class="form-label small text-muted">CI</label>
-            <input class="form-control bg-light" value="{{ personal.ci }}" readonly>
+            {{ form.ci }}
           </div>
-          <div class="col-md-5">
-            <label class="form-label small text-muted">Nombre completo</label>
-            <input class="form-control bg-light"
-                   value="{{ personal.nombres }} {{ personal.apellido_paterno }} {{ personal.apellido_materno }}"
-                   readonly>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Nombres <span class="text-danger">*</span></label>
+            {{ form.nombres }}
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Apellido paterno <span class="text-danger">*</span></label>
+            {{ form.apellido_paterno }}
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Apellido materno <span class="text-muted">(opcional)</span></label>
+            {{ form.apellido_materno }}
           </div>
           <div class="col-md-4">
             <label class="form-label small text-muted">Grado</label>
@@ -57,11 +62,7 @@
             {{ form.unidad }}
           </div>
           <div class="col-md-3">
-            <label class="form-label small text-muted">Estado</label>
-            {{ form.estado_actual }}
-          </div>
-          <div class="col-md-3">
-            <label class="form-label small text-muted">Fecha ingreso</label>
+            <label class="form-label small text-muted">Fecha de ingreso a la institución</label>
             {{ form.fecha_ingreso }}
           </div>
         </div>
@@ -70,12 +71,11 @@
 
     <!-- IDENTIFICACIÓN -->
     <div class="card shadow-sm mb-3">
-      <div class="card-header bg-light"><strong>🪪 Identificación</strong></div>
+      <div class="card-header bg-light"><strong> Identificación</strong></div>
       <div class="card-body">
         <div class="row g-3">
           <div class="col-md-5">
-            <label class="form-label fw-semibold">
-              Código de identificación
+            <label class="form-label fw-semibold"> Código de identificación
               <span class="text-danger">*</span>
             </label>
             {{ form.codigo_identificacion }}
@@ -84,8 +84,7 @@
             {% endif %}
           </div>
           <div class="col-md-3">
-            <label class="form-label fw-semibold">
-              Expedido en <span class="text-danger">*</span>
+            <label class="form-label fw-semibold"> Expedido en <span class="text-danger">*</span>
             </label>
             {{ form.expedido }}
           </div>
@@ -95,12 +94,11 @@
 
     <!-- DATOS PERSONALES -->
     <div class="card shadow-sm mb-3">
-      <div class="card-header bg-light"><strong>👤 Datos Personales</strong></div>
+      <div class="card-header bg-light"><strong> Datos Personales</strong></div>
       <div class="card-body">
         <div class="row g-3">
           <div class="col-md-4">
-            <label class="form-label fw-semibold">
-              Fecha de nacimiento <span class="text-danger">*</span>
+            <label class="form-label fw-semibold"> Fecha de nacimiento <span class="text-danger">*</span>
             </label>
             {{ form.fecha_nacimiento }}
             {% if form.fecha_nacimiento.errors %}
@@ -108,8 +106,7 @@
             {% endif %}
           </div>
           <div class="col-md-3">
-            <label class="form-label fw-semibold">
-              Género <span class="text-danger">*</span>
+            <label class="form-label fw-semibold"> Género <span class="text-danger">*</span>
             </label>
             {{ form.genero }}
           </div>
@@ -119,7 +116,7 @@
 
     <!-- CONTACTO -->
     <div class="card shadow-sm mb-3">
-      <div class="card-header bg-light"><strong>📞 Contacto</strong></div>
+      <div class="card-header bg-light"><strong> Contacto</strong></div>
       <div class="card-body">
         <div class="row g-3">
           <div class="col-md-4">
@@ -144,7 +141,7 @@
 
     <!-- LABORAL -->
     <div class="card shadow-sm mb-3">
-      <div class="card-header bg-light"><strong>🏢 Información Laboral</strong></div>
+      <div class="card-header bg-light"><strong> Información Laboral</strong></div>
       <div class="card-body">
         <div class="row g-3">
           <div class="col-md-6">
@@ -161,7 +158,7 @@
 
     <!-- FOTO -->
     <div class="card shadow-sm mb-4">
-      <div class="card-header bg-light"><strong>📷 Foto de Perfil</strong></div>
+      <div class="card-header bg-light"><strong> Foto de Perfil</strong></div>
       <div class="card-body">
         <div class="row align-items-center g-3">
           <div class="col-auto">
@@ -172,7 +169,7 @@
               {% if personal.foto %}
                 <img src="{{ personal.foto.url }}" style="width:100%;height:100%;object-fit:cover;">
               {% else %}
-                👤
+                
               {% endif %}
             </div>
           </div>
@@ -187,7 +184,7 @@
     <!-- Errores generales -->
     {% if form.errors %}
     <div class="alert alert-danger mb-3">
-      <strong>⚠️ Corrige los siguientes errores:</strong>
+      <strong> Corrige los siguientes errores:</strong>
       <ul class="mb-0 mt-1">
         {% for field, errors in form.errors.items %}
           {% for error in errors %}
@@ -199,16 +196,14 @@
     {% endif %}
 
     <div class="alert alert-warning d-flex gap-2 mb-4">
-      <span style="font-size:1.1rem">⚠️</span>
-      <small>
-        Al enviar, tu información quedará <strong>pendiente de aprobación</strong>.
+      <span style="font-size:1.1rem"></span>
+      <small> Al enviar, tu información quedará <strong>pendiente de aprobación</strong>.
         Un administrativo la revisará antes de activar tu cuenta definitivamente.
       </small>
     </div>
 
     <div class="d-grid">
-      <button type="submit" class="btn btn-success btn-lg fw-bold">
-        📤 Enviar mi información para revisión
+      <button type="submit" class="btn btn-success btn-lg fw-bold"> Enviar mi información para revisión
       </button>
     </div>
 
@@ -222,13 +217,12 @@
 document.querySelector('input[name="foto"]')?.addEventListener('change', function(e) {
     const file = e.target.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = ev => {
-        document.getElementById('foto-wrap').innerHTML =
-            `<img src="${ev.target.result}"
-                  style="width:100%;height:100%;object-fit:cover;">`;
-    };
-    reader.readAsDataURL(file);
+    const preview = document.createElement('img');
+    preview.src = URL.createObjectURL(file);
+    preview.alt = 'Vista previa de la fotografía';
+    preview.style.cssText = 'width:100%;height:100%;object-fit:cover;';
+    const wrap = document.getElementById('foto-wrap');
+    wrap.replaceChildren(preview);
 });
 </script>
 {% endblock %}

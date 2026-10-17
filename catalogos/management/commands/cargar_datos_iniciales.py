@@ -15,7 +15,7 @@ class Command(BaseCommand):
                 nombre_institucion='UTEPPI - Unidad de Tecnología Policial',
                 tiempo_sesion=60
             )
-            self.stdout.write('✅ Configuración del sistema creada')
+            self.stdout.write(' Configuración del sistema creada')
         else:
             self.stdout.write('ℹ️ Configuración del sistema ya existe')
 
@@ -40,7 +40,7 @@ class Command(BaseCommand):
                 defaults=grado
             )
             if created:
-                self.stdout.write(f'   ✅ Grado creado: {grado["nombre"]}')
+                self.stdout.write(f'    Grado creado: {grado["nombre"]}')
 
         # 3. UNIDADES POLICIALES
         unidades_data = [
@@ -56,7 +56,7 @@ class Command(BaseCommand):
                 defaults=unidad
             )
             if created:
-                self.stdout.write(f'   ✅ Unidad creada: {unidad["nombre"]}')
+                self.stdout.write(f'    Unidad creada: {unidad["nombre"]}')
 
         # 4. TIPOS DE ESTADO (Situación del personal)
         estados_data = [
@@ -73,7 +73,7 @@ class Command(BaseCommand):
                 defaults=estado
             )
             if created:
-                self.stdout.write(f'   ✅ Estado creado: {estado["nombre"]}')
+                self.stdout.write(f'    Estado creado: {estado["nombre"]}')
 
         # 5. TIPOS DE SANCIÓN
         sanciones_data = [
@@ -89,7 +89,7 @@ class Command(BaseCommand):
                 defaults=sancion
             )
             if created:
-                self.stdout.write(f'   ✅ Sanción creada: {sancion["nombre"]}')
+                self.stdout.write(f'    Sanción creada: {sancion["nombre"]}')
 
         # 6. TIPOS DE FELICITACIÓN
         felicitaciones_data = [
@@ -104,7 +104,7 @@ class Command(BaseCommand):
                 defaults=felicitacion
             )
             if created:
-                self.stdout.write(f'   ✅ Felicitación creada: {felicitacion["nombre"]}')
+                self.stdout.write(f'    Felicitación creada: {felicitacion["nombre"]}')
 
         self.stdout.write(
             self.style.SUCCESS('🎉 ¡CARGA COMPLETADA! Todos los datos iniciales están listos.')

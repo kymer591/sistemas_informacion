@@ -5,20 +5,23 @@
 
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
-            <h4 class="mb-0">📈 Reportes — Personal Policial</h4>
+            <h4 class="mb-0"> Reportes — Personal Policial</h4>
             <small class="text-muted">Aplica filtros antes de descargar o exporta todo el personal</small>
         </div>
-        <a href="{% url 'reportes:exportar_personal_excel' %}{% if query_string %}?{{ query_string }}{% endif %}"
-           class="btn btn-success btn-lg">
-            ⬇️ Descargar Excel
-            <span class="badge bg-white text-success ms-1">{{ total_filtrado }}</span>
-        </a>
+        <div class="d-flex gap-2">
+            <a href="{% url 'reportes:reporte_resumen_personal' %}{% if query_string %}?{{ query_string }}{% endif %}"
+               class="btn btn-primary btn-sm">Descargar reporte resumido</a>
+            <a href="{% url 'reportes:exportar_personal_excel' %}{% if query_string %}?{{ query_string }}{% endif %}"
+               class="btn btn-success btn-sm">Descargar Excel general
+                <span class="badge bg-white text-success ms-1">{{ total_filtrado }}</span>
+            </a>
+        </div>
     </div>
 
     <!-- Filtros -->
     <div class="card shadow-sm mb-4">
         <div class="card-header bg-light">
-            <h6 class="mb-0">🔎 Filtros</h6>
+            <h6 class="mb-0"> Filtros</h6>
         </div>
         <div class="card-body">
             <form method="get" class="row g-2 align-items-end">
@@ -78,9 +81,9 @@
                 </div>
 
                 <div class="col-md-2 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary btn-sm w-100">🔍 Filtrar</button>
+                    <button type="submit" class="btn btn-primary btn-sm w-100"> Filtrar</button>
                     <a href="{% url 'reportes:reporte_personal' %}"
-                       class="btn btn-outline-secondary btn-sm">✖</a>
+                       class="btn btn-outline-secondary btn-sm w-100">Limpiar</a>
                 </div>
 
             </form>
@@ -90,9 +93,7 @@
     <!-- Tabla preview -->
     <div class="card shadow-sm">
         <div class="card-header bg-light d-flex justify-content-between align-items-center">
-            <span>
-                Mostrando <strong>{{ page_obj.start_index }}–{{ page_obj.end_index }}</strong>
-                de <strong>{{ total_filtrado }}</strong> registros
+            <span> Mostrando <strong>{{ page_obj.start_index }}–{{ page_obj.end_index }}</strong> de <strong>{{ total_filtrado }}</strong> registros
             </span>
             <small class="text-muted">El Excel incluye todas las columnas del reporte</small>
         </div>
@@ -136,8 +137,7 @@
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="10" class="text-center text-muted py-4">
-                                No se encontraron registros con los filtros aplicados.
+                            <td colspan="10" class="text-center text-muted py-4"> No se encontraron registros con los filtros aplicados.
                             </td>
                         </tr>
                         {% endfor %}

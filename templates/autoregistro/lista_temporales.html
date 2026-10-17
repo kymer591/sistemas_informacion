@@ -68,12 +68,21 @@
             {% for reg in registros %}
             <tr>
               <td>
-                <strong>{{ reg.personal.nombre_completo }}</strong><br>
-                <small class="text-muted">CI: {{ reg.personal.ci }}</small>
+                {% if reg.personal %}
+                  <strong>{{ reg.personal.nombre_completo }}</strong><br>
+                  <small class="text-muted">CI: {{ reg.personal.ci }}</small>
+                {% else %}
+                  <strong>Datos pendientes</strong><br>
+                  <small class="text-muted">CI: {{ reg.usuario.username }}</small>
+                {% endif %}
               </td>
               <td>
-                <span class="badge bg-secondary">{{ reg.personal.grado.abreviatura }}</span>
-                {{ reg.personal.unidad.codigo }}
+                {% if reg.personal %}
+                  <span class="badge bg-secondary">{{ reg.personal.grado.abreviatura }}</span>
+                  {{ reg.personal.unidad.codigo }}
+                {% else %}
+                  <span class="text-muted">Por completar</span>
+                {% endif %}
               </td>
               <td>
                 <code>{{ reg.usuario.username }}</code>
@@ -92,6 +101,12 @@
                 {% endif %}
               </td>
               <td class="text-center">
+                {% if reg.usuario.rol == 'temporal' and reg.usuario.activo and reg.usuario.is_active %}
+                  <a href="{% url 'autoregistro:cambiar_password_temporal' reg.pk %}"
+                     class="btn btn-sm btn-outline-warning mb-1">
+                    Cambiar contraseña
+                  </a>
+                {% endif %}
                 {% if reg.estado == 'completado' %}
                   <a href="{% url 'autoregistro:revisar_registro' reg.pk %}"
                      class="btn btn-sm btn-outline-primary">

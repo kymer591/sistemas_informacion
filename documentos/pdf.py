@@ -21,6 +21,7 @@ from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm, inch
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Frame, Image, KeepInFrame, Paragraph, Spacer, Table, TableStyle
 
@@ -77,7 +78,7 @@ def _dibujar_qr(c, url, x, y, lado):
 
 
 # ── Contenido de una copia ────────────────────────────────────────
-def _historia(snap, ancho, escudo_path, firma=None):
+def _historia(snap, ancho, escudo_path, firma=None, firma_imagen=None):
     st = _estilos()
     s = []
 
@@ -130,7 +131,12 @@ def _historia(snap, ancho, escudo_path, firma=None):
 
     s.append(Paragraph(f"“{_md(snap['lema'])}”", st['lema']))
     if snap.get('firma_tipo') == 'electronica':
-        if firma:                                       # sello de firma electrónica
+        if firma:                                       # imagen de la firma + sello de firma electrónica
+            if firma_imagen:
+                ancho_px, alto_px = ImageReader(BytesIO(firma_imagen)).getSize()
+                escala = min(5.5 * cm / ancho_px, 1.9 * cm / alto_px)
+                s.append(Spacer(1, 0.2 * cm))
+                s.append(Image(BytesIO(firma_imagen), width=ancho_px * escala, height=alto_px * escala, mask='auto'))
             sello = Table([
                 [Paragraph('<b>FIRMADO ELECTRÓNICAMENTE</b>', st['sello'])],
                 [Paragraph(_md(firma['fecha_texto']), st['sello'])],
@@ -166,9 +172,9 @@ def _historia(snap, ancho, escudo_path, firma=None):
     return s
 
 
-def _dibujar_copia(c, snap, x, y, w, h, codigo, sello, url, escudo_path, marca, firma):
+def _dibujar_copia(c, snap, x, y, w, h, codigo, sello, url, escudo_path, marca, firma, firma_imagen=None):
     franja = 2.1 * cm            # zona inferior reservada al QR y al texto de verificación
-    historia = _historia(snap, w, escudo_path, firma)
+    historia = _historia(snap, w, escudo_path, firma, firma_imagen)
     kif = KeepInFrame(w, h - franja, historia, mode='shrink', hAlign='LEFT', vAlign='TOP')
     marco = Frame(x, y + franja, w, h - franja, leftPadding=0, rightPadding=0,
                   topPadding=0, bottomPadding=0, showBoundary=0)
@@ -205,11 +211,13 @@ def url_corta(url):
 
 
 # ── API ───────────────────────────────────────────────────────────
-def generar_pdf(snap, codigo, sello, url, formato='carta', marca=None, firma=None, escudo_path=None, titulo=None):
+def generar_pdf(snap, codigo, sello, url, formato='carta', marca=None, firma=None, firma_imagen=None,
+                escudo_path=None, titulo=None):
     """
     Devuelve los bytes del PDF. `snap` es DocumentoOficial.contenido (con 'numero').
     marca: texto de marca de agua ('ANULADO', 'SIN FIRMAR') o None.
     firma: {'fecha_texto': ..., 'sello': ...} cuando el documento ya tiene firma electrónica.
+    firma_imagen: bytes PNG de la firma (opcional); se estampa solo si hay `firma`.
     """
     formato = formato if formato in PAGINAS else 'carta'
     pw, ph = PAGINAS[formato]
@@ -225,9 +233,9 @@ def generar_pdf(snap, codigo, sello, url, formato='carta', marca=None, firma=Non
         mitad = ph / 2
         # copia superior e inferior
         _dibujar_copia(c, snap, ml, mitad + 0.4 * cm, w, mitad - 0.4 * cm - 0.8 * cm,
-                       codigo, sello, url, escudo_path, marca, firma)
+                       codigo, sello, url, escudo_path, marca, firma, firma_imagen)
         _dibujar_copia(c, snap, ml, 1.0 * cm, w, mitad - 1.0 * cm - 0.4 * cm,
-                       codigo, sello, url, escudo_path, marca, firma)
+                       codigo, sello, url, escudo_path, marca, firma, firma_imagen)
         c.setDash(3, 3)
         c.setStrokeColor(colors.Color(0.7, 0.7, 0.7))
         c.line(0.8 * cm, mitad, pw - 0.8 * cm, mitad)       # línea de corte
@@ -235,7 +243,7 @@ def generar_pdf(snap, codigo, sello, url, formato='carta', marca=None, firma=Non
     else:
         ml = mr = 2.5 * cm
         _dibujar_copia(c, snap, ml, 1.5 * cm, pw - ml - mr, ph - 3.0 * cm,
-                       codigo, sello, url, escudo_path, marca, firma)
+                       codigo, sello, url, escudo_path, marca, firma, firma_imagen)
     c.showPage()
     c.save()
     return buf.getvalue()

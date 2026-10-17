@@ -37,6 +37,13 @@
 
   <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
+    {{ form.nombres.as_hidden }}
+    {{ form.apellido_paterno.as_hidden }}
+    {{ form.apellido_materno.as_hidden }}
+    {{ form.codigo_identificacion.as_hidden }}
+    {{ form.grado.as_hidden }}
+    {{ form.unidad.as_hidden }}
+    {{ form.fecha_ingreso.as_hidden }}
     <div class="row g-3">
 
       <div class="col-lg-8">
@@ -59,7 +66,7 @@
             <div class="ro-row"><div class="ro-label">Teléfono Emergencia</div><div class="ro-value">{{ personal.telefono_emergencia|default:"No registrado" }}</div></div>
             <div class="ro-row"><div class="ro-label">Correo Institucional</div><div class="ro-value">{{ personal.correo_institucional|default:"No registrado" }}</div></div>
             <div class="ro-row"><div class="ro-label">Dirección</div><div class="ro-value">{{ personal.direccion_domicilio|default:"No registrado" }}</div></div>
-            <div class="ro-row"><div class="ro-label">Cargo Actual</div><div class="ro-value">{{ personal.cargo_actual|default:"No registrado" }}</div></div>
+            <div class="ro-row"><div class="ro-label">Cargo Actual</div><div class="ro-value">{{ personal.cargo|default:"No registrado" }}</div></div>
             <div class="ro-row"><div class="ro-label">Otra Profesión</div><div class="ro-value">{{ personal.otra_profesion|default:"No registrado" }}</div></div>
           </div>
 
@@ -79,7 +86,7 @@
               <div class="col-md-4">{{ form.telefono_emergencia|as_crispy_field }}</div>
               <div class="col-md-4">{{ form.correo_institucional|as_crispy_field }}</div>
               <div class="col-12">{{ form.direccion_domicilio|as_crispy_field }}</div>
-              <div class="col-md-6">{{ form.cargo_actual|as_crispy_field }}</div>
+              <div class="col-md-6">{{ form.cargo|as_crispy_field }}</div>
               <div class="col-md-6">{{ form.otra_profesion|as_crispy_field }}</div>
             </div>
             <button type="button" id="btnCancelarEdicion" class="btn btn-sm btn-outline-secondary mt-2">

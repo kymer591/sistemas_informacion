@@ -1,17 +1,22 @@
 from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q
-from catalogos.models import Unidad, Grado
-from personal.models import PersonalPolicial, KardexDigital, DestinoPolicial
+from django.db.models import Count, Q, Max
+from django.http import JsonResponse
+from catalogos.models import Unidad
+from personal.models import PersonalPolicial, KardexDigital, DestinoPolicial, PermisoLicencia
+from autoregistro.models import RegistroTemporal
 
 from django.urls import reverse_lazy
 from django.views.generic import ListView, CreateView, UpdateView
 from django.contrib.auth.forms import UserCreationForm
+from django.core.cache import cache
+from django.utils.crypto import salted_hmac
 from django import forms
 from .models import Usuario
+from .forms import CambiarContrasenaForm
 from .mixins import AdminRequiredMixin
 
 from reportes.utils import registrar_log
@@ -35,25 +40,43 @@ def custom_login(request):
 
     if request.method == 'POST':
         form = AuthenticationForm(request, data=request.POST)
+        ip = request.META.get('REMOTE_ADDR', 'unknown')
+        intento_key = 'login-attempt:' + salted_hmac('login-throttle', ip).hexdigest()
+        if cache.get(intento_key, 0) >= 10:
+            form.add_error(None, 'Demasiados intentos. Intenta nuevamente en 15 minutos.')
+            return render(request, 'login.html', {'form': form}, status=429)
+        if not form.is_valid():
+            try:
+                cache.add(intento_key, 0, timeout=900)
+                cache.incr(intento_key)
+            except ValueError:
+                cache.set(intento_key, 1, timeout=900)
         if form.is_valid():
             username = form.cleaned_data.get('username')
             password = form.cleaned_data.get('password')
             user = authenticate(username=username, password=password)
 
             if user is not None:
+                cache.delete(intento_key)
                 login(request, user)
                 if not user.activo:
                     return render(request, 'core/cuenta_desactivada.html', {'user': user})
                 # Usuario temporal → solo puede completar su registro
                 if user.rol == 'temporal':
                     return redirect('autoregistro:completar_registro')
-                messages.success(request, f'✅ Bienvenido {username}!')
+                messages.success(request, f' Bienvenido {username}!')
                 if user.es_usuario_autorizado():
                     return redirect('mi_perfil')
                 else:
                     return redirect('dashboard')
+            else:
+                try:
+                    cache.add(intento_key, 0, timeout=900)
+                    cache.incr(intento_key)
+                except ValueError:
+                    cache.set(intento_key, 1, timeout=900)
         else:
-            messages.error(request, '❌ Usuario o contraseña incorrectos')
+            messages.error(request, ' Usuario o contraseña incorrectos')
     else:
         form = AuthenticationForm()
 
@@ -62,7 +85,7 @@ def custom_login(request):
 @login_required
 def custom_logout(request):
     logout(request)
-    messages.success(request, '👋 Has cerrado sesión correctamente')
+    messages.success(request, ' Has cerrado sesión correctamente')
     return redirect('login')
 
 
@@ -86,21 +109,33 @@ def dashboard(request):
         total=Count('personalpolicial')
     ).values('nombre', 'total')
 
-    personal_por_grado = Grado.objects.annotate(
-        total=Count('personalpolicial')
-    ).values('nombre', 'abreviatura', 'total')
-
     ultimos_registros = KardexDigital.objects.select_related('personal').order_by('-fecha_creacion')[:10]
+    solicitudes_recientes = PermisoLicencia.objects.select_related('personal').order_by('-fecha_solicitud')[:12]
 
     context = {
         'total_personal'    : total_personal,
         'personal_activo'   : personal_activo,
         'personal_licencia' : personal_licencia,
         'personal_por_unidad': list(personal_por_unidad),
-        'personal_por_grado': list(personal_por_grado),
         'ultimos_registros' : ultimos_registros,
+        'solicitudes_recientes': solicitudes_recientes,
     }
     return render(request, 'dashboard.html', context)
+
+
+@login_required
+def notificaciones_solicitudes(request):
+    if not (request.user.puede_aprobar_permisos() and request.user.puede_crear()):
+        return JsonResponse({'detail': 'No autorizado'}, status=403)
+
+    permiso_pendiente = PermisoLicencia.objects.filter(estado='pendiente')
+    autoregistro_pendiente = RegistroTemporal.objects.filter(estado='completado')
+    return JsonResponse({
+        'solicitudes_pendientes': permiso_pendiente.count(),
+        'autoregistros_pendientes': autoregistro_pendiente.count(),
+        'ultima_solicitud': permiso_pendiente.aggregate(fecha=Max('fecha_solicitud'))['fecha'],
+        'ultimo_autoregistro': autoregistro_pendiente.aggregate(fecha=Max('fecha_completado'))['fecha'],
+    })
 
 
 @login_required
@@ -109,7 +144,7 @@ def mi_perfil(request):
         return render(request, 'core/cuenta_desactivada.html', {'user': request.user})
 
     if not request.user.es_usuario_autorizado():
-        messages.warning(request, "⚠️ Esta página es solo para usuarios autorizados")
+        messages.warning(request, " Esta página es solo para usuarios autorizados")
         return redirect('dashboard')
 
     try:
@@ -138,11 +173,36 @@ def mi_perfil(request):
     return render(request, 'core/mi_perfil.html', context)
 
 
+@login_required
+def configuracion_cuenta(request):
+    if not request.user.activo:
+        return render(request, 'core/cuenta_desactivada.html', {'user': request.user})
+
+    form = CambiarContrasenaForm(request.POST or None, user=request.user)
+    if request.method == 'POST' and form.is_valid():
+        request.user.set_password(form.cleaned_data['nueva_contrasena'])
+        request.user.save(update_fields=['password'])
+        update_session_auth_hash(request, request.user)
+        registrar_log(
+            request, 'EDITAR', 'usuarios',
+            f'El usuario {request.user.username} cambió su contraseña.',
+            objeto=request.user,
+        )
+        messages.success(request, 'Tu contraseña fue actualizada correctamente.')
+        return redirect('configuracion_cuenta')
+
+    return render(request, 'core/configuracion_cuenta.html', {'form': form})
+
+
 # ==========================================
 # ASIGNAR ROLES
 # ==========================================
 
 class AsignarRolForm(forms.ModelForm):
+    cambiar_password = forms.BooleanField(
+        required=False, initial=False,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
     password = forms.CharField(
         widget=forms.PasswordInput(attrs={'class': 'form-control'}),
         required=False,
@@ -157,6 +217,17 @@ class AsignarRolForm(forms.ModelForm):
             'rol'     : forms.Select(attrs={'class': 'form-control'}),
             'activo'  : forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }
+
+    def clean_password(self):
+        password = self.cleaned_data.get('password', '')
+        if self.instance.pk and not self.cleaned_data.get('cambiar_password'):
+            return ''
+        if not self.instance.pk and len(password) < 12:
+            raise forms.ValidationError('Define una contrasena temporal de al menos 12 caracteres.')
+        if password:
+            from django.contrib.auth.password_validation import validate_password
+            validate_password(password, self.instance)
+        return password
 
 
 class AsignarRolListView(AdminRequiredMixin, ListView):
@@ -243,7 +314,7 @@ class AsignarRolUpdateView(AdminRequiredMixin, UpdateView):
         if password:
             usuario.set_password(password)
         elif es_nuevo:
-            usuario.set_password(personal.ci[::-1])
+            raise ValueError('La cuenta nueva requiere una contrasena temporal segura.')
 
         usuario.save()
 
@@ -258,19 +329,19 @@ class AsignarRolUpdateView(AdminRequiredMixin, UpdateView):
 
         messages.success(
             self.request,
-            f'✅ Usuario {"creado" if es_nuevo else "actualizado"} correctamente'
+            f' Usuario {"creado" if es_nuevo else "actualizado"} correctamente'
         )
         return redirect(self.success_url)
 
     def form_invalid(self, form):
-        messages.error(self.request, '❌ Corrige los errores en el formulario')
+        messages.error(self.request, ' Corrige los errores en el formulario')
         return super().form_invalid(form)
 
 
 @login_required
 def cambiar_rol_usuario(request, personal_id):
     if not request.user.es_administrador():
-        messages.error(request, "❌ Solo administradores pueden cambiar roles")
+        messages.error(request, " Solo administradores pueden cambiar roles")
         return redirect('personal_detail', pk=personal_id)
 
     personal = get_object_or_404(PersonalPolicial, pk=personal_id)
@@ -288,9 +359,9 @@ def cambiar_rol_usuario(request, personal_id):
                 f'Cambió rol de {personal} de "{rol_anterior}" a "{usuario.get_rol_display()}"',
                 objeto=usuario,
             )
-            messages.success(request, f"✅ Rol actualizado: {usuario.get_rol_display()}")
+            messages.success(request, f" Rol actualizado: {usuario.get_rol_display()}")
         else:
-            messages.error(request, "❌ Este personal no tiene usuario asignado")
+            messages.error(request, " Este personal no tiene usuario asignado")
 
         return redirect('personal_detail', pk=personal_id)
 

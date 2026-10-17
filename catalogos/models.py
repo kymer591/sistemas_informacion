@@ -1,4 +1,6 @@
 from django.db import models
+from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 class Grado(models.Model):
     nombre = models.CharField(max_length=100)
@@ -15,10 +17,23 @@ class Grado(models.Model):
         return f"{self.nombre} ({self.abreviatura})"
 
 class Unidad(models.Model):
+    TEMPORARY_TYPE_CHOICES = [
+        ('comision_estudios', 'Comisión de Estudios'),
+        ('delegacion', 'Delegación'),
+        ('comision', 'Comisión de Servicio'),
+        ('destacamento', 'Destacamento'),
+        ('capacitacion', 'Capacitación'),
+        ('otro', 'Otro Destino Temporal'),
+    ]
+
     codigo = models.CharField(max_length=20, unique=True)
     nombre = models.CharField(max_length=200)
     descripcion = models.TextField(blank=True, null=True)
     activa = models.BooleanField(default=True)
+    es_temporal = models.BooleanField(default=False)
+    tipo_temporal = models.CharField(max_length=20, choices=TEMPORARY_TYPE_CHOICES, blank=True)
+    fecha_inicio = models.DateField(null=True, blank=True)
+    fecha_fin = models.DateField(null=True, blank=True)
 
     ciudad = models.CharField(max_length=100, blank=True, null=True)
     direccion = models.CharField(max_length=255, blank=True, null=True)
@@ -35,6 +50,23 @@ class Unidad(models.Model):
     class Meta:
         verbose_name = 'Unidad'
         verbose_name_plural = 'Unidades'
+
+    def clean(self):
+        super().clean()
+        if self.es_temporal and not self.fecha_fin:
+            raise ValidationError({'fecha_fin': 'La fecha de finalización es obligatoria para una unidad temporal.'})
+        if self.es_temporal and not self.fecha_inicio:
+            raise ValidationError({'fecha_inicio': 'La fecha de inicio es obligatoria para una unidad temporal.'})
+        if self.es_temporal and self.fecha_inicio and self.fecha_fin and self.fecha_fin < self.fecha_inicio:
+            raise ValidationError({'fecha_fin': 'La fecha de finalización no puede ser anterior a la fecha de inicio.'})
+        if self.es_temporal and not self.tipo_temporal:
+            raise ValidationError({'tipo_temporal': 'Selecciona el tipo de destino temporal.'})
+
+    @property
+    def vigente(self):
+        return self.activa and not (
+            self.es_temporal and self.fecha_fin and self.fecha_fin < timezone.localdate()
+        )
     
     def __str__(self):
         return f"{self.codigo} - {self.nombre}"

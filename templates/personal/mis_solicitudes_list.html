@@ -6,8 +6,8 @@
 <div class="container-fluid mt-3">
     <div class="card">
         <div class="card-header d-flex justify-content-between align-items-center">
-            <h6 class="mb-0">📋 Mis Solicitudes de Permisos y Licencias</h6>
-            <a href="{% url 'mi_solicitud_create' %}" class="btn btn-sm btn-success">➕ Nueva Solicitud</a>
+            <h6 class="mb-0"> Mis Solicitudes de Permisos y Licencias</h6>
+            <a href="{% url 'mi_solicitud_create' %}" class="btn btn-sm btn-success"> Nueva Solicitud</a>
         </div>
         <div class="card-body">
             {% if permisos %}
@@ -48,7 +48,7 @@
             {% else %}
             <div class="text-center text-muted py-4">
                 <p>Todavía no has hecho ninguna solicitud.</p>
-                <a href="{% url 'mi_solicitud_create' %}" class="btn btn-primary">➕ Hacer mi primera solicitud</a>
+                <a href="{% url 'mi_solicitud_create' %}" class="btn btn-primary"> Hacer mi primera solicitud</a>
             </div>
             {% endif %}
         </div>

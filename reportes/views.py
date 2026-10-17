@@ -3,7 +3,7 @@ from datetime import date
 from .lista_revista import generar_lista_revista
 
 from .utils import registrar_log
-from django.db.models import Q
+from django.db.models import Count, Q
 from core.mixins import AdminRequiredMixin
 from .models import BitacoraLog
 
@@ -192,6 +192,50 @@ class ReportePersonalView(OficialAdministrativoRequiredMixin, ListView):
             'query_string'  : self.request.GET.urlencode(),
         })
         return context
+
+
+@login_required
+def reporte_resumen_personal(request):
+    if not (request.user.es_administrador() or request.user.es_oficial_administrativo()):
+        raise PermissionDenied
+
+    qs = _aplicar_filtros(PersonalPolicial.objects.all(), request.GET)
+    total = qs.count()
+
+    def distribucion(campo, etiquetas=None, ordenar='-cantidad'):
+        filas = qs.values(campo).annotate(cantidad=Count('pk')).order_by(ordenar, campo)
+        return [{
+            'nombre': (etiquetas.get(fila[campo], fila[campo]) if etiquetas else fila[campo]) or 'Sin dato',
+            'cantidad': fila['cantidad'],
+            'porcentaje': (fila['cantidad'] * 100 / total) if total else 0,
+        } for fila in filas]
+
+    unidad = Unidad.objects.filter(pk=request.GET.get('unidad')).first() if request.GET.get('unidad', '').isdigit() else None
+    grado = Grado.objects.filter(pk=request.GET.get('grado')).first() if request.GET.get('grado', '').isdigit() else None
+    estado = TipoEstado.objects.filter(pk=request.GET.get('estado')).first() if request.GET.get('estado', '').isdigit() else None
+    grupos = [
+        {'titulo': 'Personal por sexo', 'filas': distribucion('genero', dict(PersonalPolicial.GENERO_CHOICES))},
+        {'titulo': 'Personal por tipo', 'filas': distribucion('tipo_carrera', dict(PersonalPolicial.TIPO_CARRERA_CHOICES))},
+        {'titulo': 'Personal por grado', 'filas': distribucion('grado__abreviatura', ordenar='grado__orden')},
+        {'titulo': 'Personal por estado', 'filas': distribucion('estado_actual__nombre')},
+        {'titulo': 'Personal por unidad', 'filas': distribucion('unidad__nombre')},
+    ]
+    return render(request, 'reportes/reporte_personal_resumen.html', {
+        'total': total,
+        'masculino': qs.filter(genero='M').count(),
+        'femenino': qs.filter(genero='F').count(),
+        'carrera': qs.filter(tipo_carrera='carrera').count(),
+        'servicio': qs.filter(tipo_carrera='servicio').count(),
+        'grupos': grupos,
+        'filtros': {
+            'Búsqueda': request.GET.get('buscar', '').strip() or 'Todas las personas',
+            'Grado': grado.nombre if grado else 'Todos',
+            'Unidad': unidad.nombre if unidad else 'Todas',
+            'Estado': estado.nombre if estado else 'Todos',
+            'Sexo': dict(PersonalPolicial.GENERO_CHOICES).get(request.GET.get('genero'), 'Todos'),
+        },
+        'fecha_generacion': date.today(),
+    })
 
 
 def exportar_personal_excel(request):

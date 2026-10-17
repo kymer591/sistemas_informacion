@@ -10,7 +10,7 @@
         <div class="col-md-6">
             <div class="card">
                 <div class="card-header bg-warning text-dark">
-                    <h5 class="mb-0">⭐ Detalle de la Felicitación</h5>
+                    <h5 class="mb-0"> Detalle de la Felicitación</h5>
                 </div>
                 <div class="card-body">
                     <div class="row">
@@ -55,7 +55,7 @@
             {% if felicitacion.documento_referencia %}
             <div class="card mt-3">
                 <div class="card-header">
-                    <h6 class="mb-0">📎 Documentación</h6>
+                    <h6 class="mb-0"> Documentación</h6>
                 </div>
                 <div class="card-body">
                     <p><strong>Documento Referencia:</strong> {{ felicitacion.documento_referencia }}</p>
@@ -68,7 +68,7 @@
             <!-- Información de Registro -->
             <div class="card">
                 <div class="card-header">
-                    <h6 class="mb-0">📋 Información de Registro</h6>
+                    <h6 class="mb-0"> Información de Registro</h6>
                 </div>
                 <div class="card-body">
                     <p><strong>Registrado por:</strong> {{ felicitacion.registrado_por.username|default:"Sistema" }}</p>
@@ -83,19 +83,17 @@
             <!-- Acciones -->
             <div class="card mt-3">
                 <div class="card-header">
-                    <h6 class="mb-0">🛠️ Acciones</h6>
+                    <h6 class="mb-0"> Acciones</h6>
                 </div>
                 <div class="card-body">
                     <div class="d-grid gap-2">
                         <a href="{% url 'felicitacion_list' %}" class="btn btn-secondary">
                             ↩️ Volver al Listado
                         </a>
-                        <a href="{% url 'felicitacion_update' felicitacion.pk %}" class="btn btn-warning">
-                            ✏️ Editar Felicitación
+                        <a href="{% url 'felicitacion_update' felicitacion.pk %}" class="btn btn-warning"> Editar Felicitación
                         </a>
                         {% include 'documentos/_boton_memo.html' with origen='felicitacion' pk=felicitacion.pk clase='btn btn-primary' %}
-                        <a href="{% url 'kardex_create' felicitacion.personal.pk %}" class="btn btn-info">
-                            📒 Agregar al Kardex
+                        <a href="{% url 'kardex_create' felicitacion.personal.pk %}" class="btn btn-info"> Agregar al Kardex
                         </a>
                     </div>
                 </div>
@@ -104,16 +102,14 @@
             <!-- Kardex Automático -->
             <div class="card mt-3">
                 <div class="card-header">
-                    <h6 class="mb-0">💡 Sugerencia</h6>
+                    <h6 class="mb-0"> Sugerencia</h6>
                 </div>
                 <div class="card-body">
                     <p class="small text-muted">
-                        <strong>¿Registrar en el Kardex?</strong><br>
-                        Este reconocimiento puede ser registrado en el historial 
+                        <strong>¿Registrar en el Kardex?</strong><br> Este reconocimiento puede ser registrado en el historial 
                         del personal para mantener un registro completo de sus méritos.
                     </p>
-                    <a href="{% url 'kardex_create' felicitacion.personal.pk %}" class="btn btn-sm btn-outline-warning w-100">
-                        📒 Agregar al Kardex del Personal
+                    <a href="{% url 'kardex_create' felicitacion.personal.pk %}" class="btn btn-sm btn-outline-warning w-100"> Agregar al Kardex del Personal
                     </a>
                 </div>
             </div>

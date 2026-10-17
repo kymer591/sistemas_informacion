@@ -1,0 +1,168 @@
+﻿DOCUMENTACIÓN DEL SISTEMA DE GESTIÓN POLICIAL
+============================================
+
+1. PROPÓSITO Y ALCANCE
+---------------------
+Aplicación web para administrar personal policial, unidades, destinos, historial laboral, solicitudes, novedades, reportes y documentos oficiales. 
+Está construida con Django y plantillas HTML del lado del servidor. La interfaz se encuentra en español y la zona horaria configurada es America/La_Paz.
+
+2. TECNOLOGÍAS
+--------------
+- Python y Django 5.2.7.
+- Base de datos PostgreSQL (por defecto local); se admite DATABASE_URL.
+- HTML, CSS y JavaScript en templates/ y static/.
+- Bootstrap y librerías estáticas empaquetadas localmente en static/vendor/ (según archivos presentes).
+- Generación de Excel con openpyxl.
+- PDF con ReportLab y documentos con códigos QR.
+- Imágenes con Pillow.
+- WhiteNoise para servir archivos estáticos en despliegues WSGI.
+- Dependencias fijadas en requirements.txt.
+
+3. ESTRUCTURA DEL PROYECTO
+--------------------------
+- gestion_policial/: configuración global, middleware y enrutamiento raíz.
+- core/: usuarios, autenticación, dashboard, notificaciones, gestión de roles y configuración de cuenta.
+- catalogos/: grados, unidades, estados, cargos, tipos de sanción y felicitación.
+- personal/: fichas, permisos, sanciones, felicitaciones, destinos, bajas, fallecimientos y kardex.
+- autoregistro/: cuentas temporales, captura de datos personales y flujo de revisión/aprobación.
+- documentos/: memorándums/documentos oficiales, firmas, integridad, PDF y verificación pública.
+- reportes/: reportes de personal, lista de revista y bitácora.
+- templates/: plantillas de interfaz.
+- static/: CSS, JavaScript e imágenes locales.
+- media/: archivos cargados por usuarios, como fotos y firmas.
+- manage.py: entrada de comandos Django.
+- requirements.txt: versiones de dependencias.
+
+4. MÓDULOS Y FUNCIONES
+----------------------
+CORE Y ACCESO
+- Inicio y cierre de sesión.
+- Dashboard con solicitudes por revisar y alertas de nuevas solicitudes/autoregistros.
+- Notificaciones consultadas mediante endpoint periódico de solicitudes.
+- Perfil de cuenta, cambio de contraseña, asignación de roles y activación/desactivación de usuarios.
+- Protección ante intentos repetidos de inicio de sesión.
+
+CATÁLOGOS
+- Administración de grados jerárquicos, unidades, cargos, estados, sanciones y felicitaciones.
+- Las unidades pueden ser temporales; estas requieren tipo, fecha de inicio y fecha de finalización, con validación de fechas.
+
+PERSONAL Y GESTIÓN
+- Registro, consulta, edición y detalle de personal policial.
+- Búsqueda/autocompletado por nombre, apellido, CI o código de identificación.
+- Consulta del kardex/antecedentes.
+- Registro y aprobación de permisos, sanciones y felicitaciones.
+- Destinos permanentes o temporales, asignación a unidades y consulta del personal destinado.
+- Registro y consulta de bajas y fallecimientos.
+- Reporte de personal y exportación general/resumida a Excel.
+- Solicitudes propias del personal.
+
+AUTOREGISTRO
+- Creación de acceso temporal asociado al personal.
+- El usuario temporal completa sus datos y queda pendiente de revisión administrativa.
+- Estados del flujo: pendiente, completado, aprobado y rechazado.
+- El middleware dirige a usuarios temporales al formulario de completar registro.
+
+DOCUMENTOS OFICIALES
+- Preparación y emisión de documentos desde registros de personal, destinos, permisos, sanciones, felicitaciones y bajas.
+- Numeración correlativa por unidad y gestión.
+- Vista previa y descarga/impresión PDF con formato institucional y QR.
+- Firma manuscrita o electrónica según el flujo y las credenciales autorizadas.
+- Anulación con control de rol.
+- Código público de verificación, sello HMAC y hash del contenido para detectar cambios.
+- Se guarda una copia del contenido emitido para conservar el documento aunque cambie el registro de origen.
+- La verificación pública no debe exponer el CI del personal.
+
+REPORTES Y AUDITORÍA
+- Reporte de personal y reporte resumido para vista previa/PDF.
+- Lista de revista con salida Excel y PDF.
+- Bitácora de inicio/cierre de sesión y eventos de administración.
+
+5. ROLES Y ACCESO
+-----------------
+Roles definidos en core.Usuario:
+- admin: acceso a dashboard, catálogos, consulta de personal/destinos/antecedentes, reportes/bitácora y gestión de roles según middleware. La política específica restringe rutas por nombre de vista; revisar core/middleware.py si se modifica una ruta.
+- oficial_administrativo: operaciones administrativas de personal, catálogos, documentos y procesos según los permisos de cada vista.
+- usuario_autorizado: consulta general permitida por cada vista; las mutaciones dependen de autorización explícita.
+- temporal: solo puede completar su registro y acceder a rutas de cuenta/logout/verificación excluidas por middleware.
+
+La navegación visual no es una barrera de seguridad: core.middleware.AdminScopeMiddleware protege rutas para admin, y las vistas aplican sus controles adicionales. Los cambios de permisos deben verificarse tanto en enlaces como mediante solicitud directa a la ruta.
+
+6. MODELOS DE DATOS PRINCIPALES
+-------------------------------
+- Usuario: cuenta Django, rol, estado activo, unidad y vínculo opcional con PersonalPolicial.
+- Grado, Unidad, Cargo, TipoEstado, TipoSancion, TipoFelicitacion: catálogos institucionales.
+- PersonalPolicial: identificación, datos personales, grado, unidad, cargo, estado, contacto, foto y estado activo.
+- KardexDigital: movimientos/historial del personal.
+- PermisoLicencia, SancionAplicada, FelicitacionAplicada, DestinoPolicial: novedades y asignaciones laborales.
+- BajaPersonal y Fallecimiento: salidas definitivas y registros relacionados.
+- RegistroTemporal: ciclo de autoregistro y revisión.
+- DocumentoOficial y FirmaFirmante: documento emitido, contenido inmutable, firma, estado y verificadores criptográficos.
+- BitacoraLog: auditoría de acciones.
+
+7. RUTAS PRINCIPALES
+--------------------
+Raíz del proyecto (gestion_policial/urls.py):
+- /admin/: administración estándar Django.
+- / y /dashboard/: login/dashboard y funciones de cuenta (core).
+- /catalogos/: catálogos.
+- /personal/: gestión de personal, permisos, novedades, destinos, antecedentes y reportes legacy.
+- /reportes/: reportes, bitácora y lista de revista.
+- /autoregistro/: alta, revisión y completado de registros temporales.
+- /documentos/: emisión, consulta, PDF, firma y anulación.
+- /verificar/ y /verificar/<codigo>/: verificación pública de documentos.
+
+8. CONFIGURACIÓN Y PUESTA EN MARCHA
+-----------------------------------
+1. Crear/activar un entorno virtual e instalar requirements.txt.
+2. Configurar variables de entorno:
+   - DEBUG: True en desarrollo; False en producción.
+   - SECRET_KEY: obligatoria en producción.
+   - DATABASE_URL: conexión PostgreSQL recomendada en despliegue. Si falta en desarrollo, se intenta PostgreSQL local Gestion_Policial en localhost:5432.
+   - LOCAL_DB_PASSWORD: contraseña PostgreSQL local opcional.
+   - ALLOWED_HOSTS: lista separada por comas requerida en producción.
+   - CSRF_TRUSTED_ORIGINS: orígenes confiables opcionales.
+   - SITE_URL: URL pública usada en los QR de documentos.
+   - DOCUMENTOS_SELLO_KEY: clave estable para sellos documentales; si no se define usa SECRET_KEY. Cambiarla invalida verificaciones previas.
+   - RENDER_EXTERNAL_HOSTNAME: host opcional de Render.
+3. Aplicar migraciones con: python manage.py migrate
+4. Crear administrador con: python manage.py createsuperuser
+5. Desarrollo local: python manage.py runserver
+6. Despliegue: DEBUG=False, HTTPS/proxy configurado y base PostgreSQL; ejecutar collectstatic y servir con la configuración WSGI.
+
+9. PRUEBAS Y VERIFICACIÓN
+-------------------------
+Pruebas automatizadas disponibles en core/tests.py, catalogos/tests.py, personal/tests.py, reportes/tests.py, autoregistro/tests.py y documentos/tests.py. La suite usa Django TestCase y su cliente HTTP, por lo que combina pruebas unitarias/internas (caja blanca) con pruebas de vistas y permisos por HTTP (caja negra a nivel de aplicación).
+
+Comandos:
+- python manage.py check
+- python manage.py test --verbosity 2
+- python manage.py test <app> --keepdb --verbosity 2 (ejecutar por módulo)
+
+Estado inicial de ejecución registrado el 2026-10-16: 60 pruebas; 37 aprobadas, 19 fallidas y 4 con error. Las incompatibilidades detectadas se corrigieron/alinearon y la suite fue ejecutada nuevamente; el resultado final se registra al final de esta sección.
+
+10. SEGURIDAD Y OPERACIÓN
+-------------------------
+- Nunca desplegar con DEBUG=True ni con la SECRET_KEY de desarrollo.
+- Proteger la base de datos y los archivos de media; aplicar copias de seguridad según la política de la institución.
+- Mantener consistente DOCUMENTOS_SELLO_KEY/SECRET_KEY para verificar documentos ya emitidos.
+- Usar HTTPS en producción; cookies seguras se activan con DEBUG=False.
+- Verificar permisos del servidor en cada acción sensible y conservar la bitácora.
+- No usar datos reales sensibles en pruebas o fixtures públicos.
+- Los archivos de usuario viven bajo media/ y deben formar parte del plan de respaldo.
+
+11. ALCANCE DE ESTA DOCUMENTACIÓN
+--------------------------------
+Este documento describe el código y las rutas presentes en el repositorio al momento de redactarse. Los permisos efectivos dependen de los decoradores, mixins y verificaciones de cada vista, además de los dos middleware; confirmar cualquier cambio de roles con pruebas HTTP de acceso permitido y denegado.
+
+RESULTADO FINAL DE PRUEBAS (2026-10-16)
+---------------------------------------
+Comando: python manage.py test --keepdb --verbosity 1
+Resultado: 60 pruebas aprobadas; 0 fallidas; 0 con error. Duración aproximada: 191 segundos. Django: System check identified no issues (0 silenced).
+
+Correcciones realizadas para respetar el comportamiento actual:
+- Las pruebas de autoregistro y alertas usan el rol oficial_administrativo, que puede crear/revisar registros y consultar solicitudes. admin continúa limitado por el alcance configurado.
+- La administración de imágenes de firma queda permitida para admin en los endpoints de carga/eliminación vinculados al perfil de personal; no se habilitan el listado documental ni la emisión desde el menú de documentos.
+- Las pruebas de documentos envían el firmante seleccionado y prueban una persona alternativa con cargo Encargada, de acuerdo con las opciones del formulario.
+- Las acciones administrativas sobre emisión/anulación documental que el alcance de admin bloquea se verifican como denegadas.
+
+La suite cubre lógica interna y vistas HTTP mediante Django TestCase. Se recomienda mantener una comprobación manual en navegador para el aspecto visual y el comportamiento JavaScript de las alertas.

@@ -60,6 +60,8 @@ class DocumentoOficial(models.Model):
                                     related_name='documentos_firmados')
     fecha_firma = models.DateTimeField(null=True, blank=True)
     sello_firma = models.CharField(max_length=16, blank=True)
+    # Copia de la imagen de firma tal como estaba al firmar: reimprimir nunca cambia aunque luego se reemplace la imagen
+    firma_png   = models.BinaryField(null=True, blank=True, editable=False)
 
     estado             = models.CharField(max_length=10, choices=ESTADO_CHOICES, default='vigente')
     motivo_anulacion   = models.TextField(blank=True)
@@ -115,7 +117,7 @@ class DocumentoOficial(models.Model):
         if not self.firmado_electronicamente:
             return True
         return seguridad.firma_valida(self.codigo, self.hash_contenido, self.firmado_por_id,
-                                      self.fecha_firma, self.sello_firma)
+                                      self.fecha_firma, self.sello_firma, seguridad.sha256_bytes(self.firma_png))
 
     # ── Integridad ────────────────────────────────────────────────
     def hash_coincide(self):
@@ -126,3 +128,23 @@ class DocumentoOficial(models.Model):
 
     def es_integro(self):
         return self.hash_coincide() and self.sello_es_valido() and self.firma_es_valida()
+
+
+class FirmaFirmante(models.Model):
+    """
+    Imagen de la firma de una persona (la sube un administrador). Se guarda en la base de datos,
+    no en una carpeta pública: solo se muestra a administradores y se estampa en los documentos
+    que esa persona firma electrónicamente.
+    """
+    personal = models.OneToOneField('personal.PersonalPolicial', on_delete=models.CASCADE, related_name='firma_imagen')
+    imagen_png = models.BinaryField(editable=False)
+    subido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='firmas_subidas')
+    fecha_subida = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Firma (imagen)'
+        verbose_name_plural = 'Firmas (imágenes)'
+
+    def __str__(self):
+        return f'Firma de {self.personal}'

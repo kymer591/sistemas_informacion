@@ -1,4 +1,6 @@
 from django import forms
+from django.contrib.auth.password_validation import validate_password
+from django.core.validators import MinLengthValidator
 from personal.models import PersonalPolicial
 
 
@@ -16,41 +18,24 @@ class CrearTemporalForm(forms.Form):
             'autofocus'  : True,
         }),
     )
-    nombres = forms.CharField(
-        label='Nombres',
-        max_length=100,
-        widget=forms.TextInput(attrs={
-            'class'      : 'form-control form-control-lg',
-            'placeholder': 'Ej: Juan Carlos',
-        }),
-    )
-    apellido_paterno = forms.CharField(
-        label='Apellido Paterno',
-        max_length=100,
-        widget=forms.TextInput(attrs={
-            'class'      : 'form-control form-control-lg',
-            'placeholder': 'Ej: Mamani',
-        }),
-    )
-    apellido_materno = forms.CharField(
-        label='Apellido Materno',
-        max_length=100,
-        required=False,
-        widget=forms.TextInput(attrs={
-            'class'      : 'form-control form-control-lg',
-            'placeholder': 'Ej: Quispe (opcional)',
-        }),
-    )
     password = forms.CharField(
         label='Contraseña temporal',
-        required=False,
-        widget=forms.TextInput(attrs={
+        widget=forms.PasswordInput(attrs={
             'class'       : 'form-control form-control-lg',
-            'placeholder' : 'Dejar vacío = CI invertido',
-            'autocomplete': 'off',
+            'placeholder' : 'Al menos 12 caracteres',
+            'autocomplete': 'new-password',
         }),
-        help_text='Si lo dejas vacío se usará el CI al revés como contraseña.',
+        help_text='Use a random temporary password of at least 12 characters.',
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['password'].required = True
+        self.fields['password'].validators.append(MinLengthValidator(12))
+
+    def clean_password(self):
+        validate_password(self.cleaned_data['password'])
+        return self.cleaned_data['password']
 
     def clean_ci(self):
         ci = self.cleaned_data['ci'].strip()
@@ -74,17 +59,26 @@ class CompletarRegistroForm(forms.ModelForm):
     que el policía puede editar, sin tocar los campos base
     (grado, unidad, estado_actual, etc.) que ya puso el admin.
     """
+    ci = forms.CharField(
+        label='Carnet de identidad (CI)',
+        disabled=True,
+        widget=forms.TextInput(attrs={'class': 'form-control bg-light'}),
+    )
+
     class Meta:
         model  = PersonalPolicial
         # Solo los campos que el policía puede completar
         fields = [
+            'ci',
+            'nombres',
+            'apellido_paterno',
+            'apellido_materno',
             'codigo_identificacion',
             'expedido',
             'fecha_nacimiento',
             'genero',
             'grado',
             'unidad',
-            'estado_actual',
             'fecha_ingreso',
             'telefono_personal',
             'telefono_emergencia',
@@ -95,6 +89,9 @@ class CompletarRegistroForm(forms.ModelForm):
             'foto',
         ]
         widgets = {
+            'nombres': forms.TextInput(attrs={'class': 'form-control'}),
+            'apellido_paterno': forms.TextInput(attrs={'class': 'form-control'}),
+            'apellido_materno': forms.TextInput(attrs={'class': 'form-control'}),
             'codigo_identificacion': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': 'Código de identificación institucional',
@@ -121,14 +118,43 @@ class CompletarRegistroForm(forms.ModelForm):
             'otra_profesion'      : forms.TextInput(attrs={'class': 'form-control'}),
             'foto'                : forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
         }
+        labels = {
+            'fecha_ingreso': 'Fecha de ingreso a la institución',
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['codigo_identificacion'].initial = (
+            self.instance.codigo_identificacion or self.instance.ci
+        )
         # Campos obligatorios para que el modelo pueda guardarse
         obligatorios = {
+            'ci', 'codigo_identificacion', 'nombres',
+            'apellido_paterno',
             'fecha_nacimiento', 'genero', 'grado',
-            'unidad', 'estado_actual', 'fecha_ingreso',
+            'unidad', 'fecha_ingreso',
         }
         for name, field in self.fields.items():
             if name not in obligatorios:
                 field.required = False
+
+
+class CambiarPasswordTemporalForm(forms.Form):
+    password = forms.CharField(
+        label='Nueva contraseña temporal',
+        min_length=12,
+        widget=forms.PasswordInput(attrs={
+            'class': 'form-control',
+            'autocomplete': 'new-password',
+            'placeholder': 'Al menos 12 caracteres',
+        }),
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean_password(self):
+        password = self.cleaned_data['password']
+        validate_password(password, self.user)
+        return password

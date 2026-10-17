@@ -18,6 +18,8 @@ class RegistroTemporal(models.Model):
     personal   = models.OneToOneField(
         'personal.PersonalPolicial',
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name='registro_temporal',
     )
     usuario    = models.OneToOneField(

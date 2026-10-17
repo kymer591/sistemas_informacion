@@ -1,21 +1,26 @@
 from datetime import date
+from io import BytesIO
+from unittest.mock import MagicMock, patch
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from PIL import Image, ImageDraw
 from django.urls import reverse
 
-from catalogos.models import Grado, TipoEstado, Unidad
+from catalogos.models import Cargo, Grado, TipoEstado, Unidad
 from core.models import Usuario
 from catalogos.models import TipoSancion
 from personal.models import DestinoPolicial, PersonalPolicial, SancionAplicada
 
-from . import seguridad, servicios, tipos
-from .models import DocumentoOficial
+from . import firmas, seguridad, servicios, tipos
+from .models import DocumentoOficial, FirmaFirmante
 
 
 def _datos(unidad, **extra):
     d = dict(unidad=unidad, numero=None, fecha=date(2025, 7, 15), seccion='Secc. Stria. Gral.',
              referencia='Designación', saludo='Señora Sargento Segundo:', cuerpo='Primer párrafo.\n\nSegundo.',
-             lema='Disciplina', firmante_nombre='My. Fulano', firmante_cargo='COMANDANTE', iniciales='F/x', cc_arch=True,
+             lema='Disciplina', firmante=unidad.comandante_id, firmante_nombre='My. Fulano',
+             firmante_cargo='COMANDANTE', iniciales='F/x', cc_arch=True,
              firma_tipo='manuscrita')
     d.update(extra)
     return d
@@ -31,13 +36,18 @@ class Base(TestCase):
             codigo_identificacion='1', ci='1234567', nombres='Erika', apellido_paterno='Aguilar',
             apellido_materno='Mayoral', fecha_nacimiento=date(1990, 1, 1), genero='F', grado=cls.grado,
             unidad=cls.unidad, estado_actual=cls.estado, fecha_ingreso=date(2012, 1, 1))
+        Unidad.objects.filter(pk=cls.unidad.pk).update(comandante=cls.personal)
+        cls.unidad.refresh_from_db()
         cls.admin = Usuario.objects.create_user('adm', password='x', rol='admin')
         cls.oficial = Usuario.objects.create_user('ofi', password='x', rol='oficial_administrativo')
         cls.raso = Usuario.objects.create_user('raso', password='x', rol='usuario_autorizado')
 
     def emitir(self, **extra):
+        datos = _datos(self.unidad, **extra)
+        if isinstance(datos.get('firmante'), int):
+            datos['firmante'] = PersonalPolicial.objects.get(pk=datos['firmante'])
         return servicios.emitir(tipo='designacion_cargo', personal=self.personal, origen_key='personal',
-                                origen_id=self.personal.pk, datos=_datos(self.unidad, **extra), usuario=self.oficial)
+                                origen_id=self.personal.pk, datos=datos, usuario=self.oficial)
 
 
 class SeguridadTests(TestCase):
@@ -140,9 +150,10 @@ class PermisosYPdfTests(Base):
         d.refresh_from_db()
         self.assertTrue(d.es_vigente)
         self.client.force_login(self.admin)
-        self.client.post(url, {'motivo': 'Error de redacción'})
+        respuesta = self.client.post(url, {'motivo': 'x'})
+        self.assertEqual(respuesta.status_code, 403)
         d.refresh_from_db()
-        self.assertEqual(d.estado, 'anulado')
+        self.assertEqual(d.estado, 'vigente')
 
     def test_preparar_y_emitir_desde_destino(self):
         dest = DestinoPolicial.objects.create(personal=self.personal, tipo_destino='asignacion', lugar_destino='Sucre',
@@ -168,12 +179,13 @@ class PermisosYPdfTests(Base):
         r = self.client.get(url)
         self.assertContains(r, 'Complete estos datos')            # bloque obligatorio visible
         self.assertContains(r, 'pend_base_legal')
-        base = self.client.get(url).context['form'].initial
+        base = {k: v for k, v in self.client.get(url).context['form'].initial.items() if v is not None}
         post = dict(base, unidad=self.unidad.pk, fecha='2025-01-02', numero='', cc_arch='on')
         r = self.client.post(url, post)                           # sin completar el dato
         self.assertEqual(r.status_code, 400)
         self.assertEqual(DocumentoOficial.objects.count(), 0)
-        post['pend_base_legal'] = 'Art. 10 del Reglamento Disciplinario'
+        post.update(pend_base_legal='Art. 10 del Reglamento Disciplinario',
+                    firmante_nombre='My. Fulano', firmante_cargo='COMANDANTE')
         r = self.client.post(url, post)
         self.assertEqual(r.status_code, 200)
         doc = DocumentoOficial.objects.get()
@@ -181,6 +193,7 @@ class PermisosYPdfTests(Base):
         self.assertNotIn('[[', ' '.join(doc.contenido['parrafos']))
 
     def test_destino_no_muestra_bloque_obligatorio(self):
+        Unidad.objects.filter(pk=self.unidad.pk).update(comandante=self.personal)
         dest = DestinoPolicial.objects.create(personal=self.personal, tipo_destino='asignacion', lugar_destino='Sucre',
                                               fecha_inicio=date(2025, 7, 29), descripcion='x')
         self.client.force_login(self.oficial)
@@ -331,6 +344,203 @@ class FirmaElectronicaTests(Base):
         self.assertFalse(d.firma_pendiente)
         self.client.force_login(self.oficial)
         self.assertEqual(self.client.get(reverse('documentos:pdf', args=[d.pk])).status_code, 200)
+
+
+def _foto_firma():
+    im = Image.new('RGB', (600, 240), (250, 250, 250))
+    d = ImageDraw.Draw(im)
+    d.line([(40, 180), (150, 60), (240, 190), (380, 50), (560, 170)], fill=(20, 40, 150), width=8)
+    b = BytesIO()
+    im.save(b, 'JPEG')
+    return SimpleUploadedFile('firma.jpg', b.getvalue(), content_type='image/jpeg')
+
+
+class ImagenFirmaTests(Base):
+    def setUp(self):
+        Unidad.objects.filter(pk=self.unidad.pk).update(comandante=self.personal)
+        self.unidad.refresh_from_db()
+        self.cmd = Usuario.objects.create_user('cmd', password='clave-123', rol='usuario_autorizado', personal=self.personal)
+        self.url_subir = reverse('documentos:subir_firma', args=[self.personal.pk])
+
+    def test_solo_admin_sube_y_ve_la_imagen(self):
+        self.client.force_login(self.oficial)
+        self.assertEqual(self.client.post(self.url_subir, {'imagen': _foto_firma()}).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post(self.url_subir, {'imagen': _foto_firma()}).status_code, 200)
+        f = FirmaFirmante.objects.get(personal=self.personal)
+        self.assertTrue(bytes(f.imagen_png).startswith(b'\x89PNG'))          # se guarda normalizada en PNG
+        self.assertEqual(self.client.get(reverse('documentos:firma_imagen', args=[self.personal.pk])).status_code, 200)
+        self.client.force_login(self.oficial)
+        self.assertEqual(self.client.get(reverse('documentos:firma_imagen', args=[self.personal.pk])).status_code, 403)
+
+    def test_rechaza_archivos_que_no_son_imagen(self):
+        self.client.force_login(self.admin)
+        malo = SimpleUploadedFile('x.png', b'no soy una imagen', content_type='image/png')
+        r = self.client.post(self.url_subir, {'imagen': malo})
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(FirmaFirmante.objects.count(), 0)
+
+    def test_rechaza_imagenes_de_muchos_pixeles_antes_de_decodificar(self):
+        imagen = MagicMock(format='PNG', width=firmas.MAX_PIXELES + 1, height=1)
+        with patch('documentos.firmas.Image.open', return_value=imagen):
+            with self.assertRaisesRegex(ValueError, 'demasiados píxeles'):
+                firmas.normalizar_firma(b'png')
+        imagen.load.assert_not_called()
+
+    def test_la_imagen_sale_en_el_documento_firmado_y_queda_fija(self):
+        self.client.force_login(self.admin)
+        self.client.post(self.url_subir, {'imagen': _foto_firma()})
+        d = self.emitir(firma_tipo='electronica')
+        servicios.firmar_documento(d, self.cmd)
+        d.refresh_from_db()
+        self.assertTrue(d.firma_png)
+        self.assertTrue(d.es_integro())
+        # reemplazar la imagen después NO cambia el documento ya firmado
+        original = bytes(d.firma_png)
+        self.client.post(self.url_subir, {'imagen': _foto_firma()})
+        d.refresh_from_db()
+        self.assertEqual(bytes(d.firma_png), original)
+        self.client.force_login(self.oficial)
+        self.assertEqual(self.client.get(reverse('documentos:pdf', args=[d.pk])).status_code, 200)
+
+    def test_cambiar_la_imagen_guardada_invalida_la_firma(self):
+        self.client.force_login(self.admin)
+        self.client.post(self.url_subir, {'imagen': _foto_firma()})
+        d = self.emitir(firma_tipo='electronica')
+        servicios.firmar_documento(d, self.cmd)
+        d.refresh_from_db()
+        d.firma_png = b'otra imagen'
+        d.save()
+        self.assertFalse(d.es_integro())
+
+    def test_sin_imagen_se_firma_igual_solo_con_sello(self):
+        d = self.emitir(firma_tipo='electronica')
+        servicios.firmar_documento(d, self.cmd)
+        d.refresh_from_db()
+        self.assertFalse(d.firma_png)
+        self.assertTrue(d.es_integro())
+
+
+class VariosFirmantesTests(Base):
+    """El administrador aplica la firma al emitir, y el responsable puede ser otra persona (no solo el comandante)."""
+
+    def setUp(self):
+        Unidad.objects.filter(pk=self.unidad.pk).update(comandante=self.personal)
+        self.unidad.refresh_from_db()
+        cargo_encargada = Cargo.objects.create(unidad=self.unidad, nombre='Encargada', orden=1)
+        self.otro = PersonalPolicial.objects.create(
+            codigo_identificacion='2', ci='7654321', nombres='Luis', apellido_paterno='Mamani', apellido_materno='Quispe',
+            fecha_nacimiento=date(1985, 5, 5), genero='M', grado=self.grado, unidad=self.unidad,
+            estado_actual=self.estado, fecha_ingreso=date(2010, 1, 1), cargo=cargo_encargada)
+        self.dest = DestinoPolicial.objects.create(personal=self.personal, tipo_destino='asignacion', lugar_destino='Sucre',
+                                                   fecha_inicio=date(2025, 7, 29), descripcion='x')
+        self.url = reverse('documentos:preparar', args=['destino', self.dest.pk]) + '?modal=1'
+
+    def _subir(self, personal):
+        self.client.force_login(self.admin)
+        self.client.post(reverse('documentos:subir_firma', args=[personal.pk]), {'imagen': _foto_firma()})
+
+    def _post(self, **extra):
+        post = _datos(self.unidad)
+        post.update(unidad=self.unidad.pk, fecha='2025-07-29', numero='', cc_arch='on')
+        post.update(extra)
+        return post
+
+    def test_oficial_administrativo_aplica_la_firma_al_emitir(self):
+        self._subir(self.personal)
+        self.client.force_login(self.oficial)
+        r = self.client.post(self.url, self._post(firma_tipo='electronica', firmante=self.personal.pk, aplicar_ahora='on'))
+        self.assertEqual(r.status_code, 200)
+        d = DocumentoOficial.objects.get()
+        self.assertTrue(d.firmado_electronicamente)
+        self.assertEqual(d.firmado_por, self.oficial)
+        self.assertTrue(d.firma_png)
+        self.assertTrue(d.es_integro())
+
+    def test_oficial_sin_marcar_aplicar_ahora_deja_pendiente(self):
+        self._subir(self.personal)
+        Usuario.objects.create_user('cmd', password='x', rol='usuario_autorizado', personal=self.personal)
+        self.client.force_login(self.oficial)
+        self.client.post(self.url, self._post(firma_tipo='electronica', firmante=self.personal.pk))
+        self.assertTrue(DocumentoOficial.objects.get().firma_pendiente)
+
+    def test_aplicar_ahora_exige_imagen_cargada(self):
+        self.client.force_login(self.oficial)
+        r = self.client.post(self.url, self._post(firma_tipo='electronica', firmante=self.personal.pk, aplicar_ahora='on'))
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(DocumentoOficial.objects.count(), 0)
+
+    def test_oficial_administrativo_puede_aplicar_una_firma_ya_cargada(self):
+        self._subir(self.personal)                                           # la sube el administrador
+        self.client.force_login(self.oficial)
+        r = self.client.post(self.url, self._post(firma_tipo='electronica', firmante=self.personal.pk, aplicar_ahora='on'))
+        self.assertEqual(r.status_code, 200)
+        d = DocumentoOficial.objects.get()
+        self.assertTrue(d.firmado_electronicamente)
+        self.assertEqual(d.firmado_por, self.oficial)
+        self.assertEqual(self.client.get(reverse('documentos:pdf', args=[d.pk])).status_code, 200)   # lo imprime
+
+    def test_oficial_imprime_tambien_en_blanco(self):
+        self.client.force_login(self.oficial)
+        self.client.post(self.url, self._post(firma_tipo='manuscrita'))
+        d = DocumentoOficial.objects.get()
+        self.assertEqual(self.client.get(reverse('documentos:pdf', args=[d.pk])).status_code, 200)
+
+    def test_oficial_no_puede_subir_quitar_ver_firmas_ni_anular(self):
+        self._subir(self.personal)
+        self.client.force_login(self.admin)
+        d = DocumentoOficial.objects.create(
+            unidad=self.unidad, gestion=2025, numero=1, tipo='destino', contenido={'a': 1}, hash_contenido='x',
+            codigo='AAAA-BBBB-CCCC', sello='x')
+        self.client.force_login(self.oficial)
+        self.assertEqual(self.client.post(reverse('documentos:subir_firma', args=[self.personal.pk]),
+                                          {'imagen': _foto_firma()}).status_code, 403)
+        self.assertEqual(self.client.post(reverse('documentos:quitar_firma', args=[self.personal.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('documentos:firma_imagen', args=[self.personal.pk])).status_code, 403)
+        self.client.post(reverse('documentos:anular', args=[d.pk]), {'motivo': 'x'})
+        d.refresh_from_db()
+        self.assertTrue(d.es_vigente)
+        self.assertEqual(FirmaFirmante.objects.count(), 1)                   # la firma sigue ahí
+
+    def test_pendiente_exige_que_el_responsable_tenga_cuenta(self):
+        self._subir(self.otro)                                               # tiene imagen pero no cuenta de usuario
+        self.client.force_login(self.oficial)
+        r = self.client.post(self.url, self._post(firma_tipo='electronica', firmante=self.otro.pk))
+        self.assertEqual(r.status_code, 400)
+
+    def test_el_responsable_puede_ser_otra_persona(self):
+        self._subir(self.otro)
+        self.client.force_login(self.oficial)
+        r = self.client.post(self.url, self._post(firma_tipo='electronica', firmante=self.otro.pk, aplicar_ahora='on',
+                                                  firmante_cargo='JEFE DE SECCIÓN'))
+        self.assertEqual(r.status_code, 200)
+        d = DocumentoOficial.objects.get()
+        self.assertIn('Mamani', d.contenido['firmante']['nombre'])
+        self.assertIn('ENCARGADA', d.contenido['firmante']['cargo'])
+        self.assertEqual(d.contenido['firmante']['personal_id'], self.otro.pk)
+        self.assertTrue(d.firmado_electronicamente)
+
+    def test_firma_en_blanco_con_otro_responsable_escrito_a_mano(self):
+        self.client.force_login(self.oficial)
+        r = self.client.post(self.url, self._post(firma_tipo='manuscrita', firmante=self.personal.pk,
+                                                   firmante_nombre='Cap. Fulano de Tal'))
+        self.assertEqual(r.status_code, 200)
+        d = DocumentoOficial.objects.get()
+        self.assertIn('Aguilar', d.contenido['firmante']['nombre'])
+        self.assertFalse(d.firma_pendiente)
+
+    def test_el_listado_muestra_la_gestion_de_firmas_solo_al_admin(self):
+        self._subir(self.personal)
+        self.assertEqual(self.client.get(reverse('documentos:lista')).status_code, 403)
+        self.client.force_login(self.oficial)
+        self.assertNotContains(self.client.get(reverse('documentos:lista')), 'Firmas electrónicas (imágenes)')
+
+    def test_la_verificacion_dice_si_la_aplico_la_administracion(self):
+        self._subir(self.personal)
+        self.client.force_login(self.oficial)
+        self.client.post(self.url, self._post(firma_tipo='electronica', firmante=self.personal.pk, aplicar_ahora='on'))
+        d = DocumentoOficial.objects.get()
+        self.assertContains(self.client.get(reverse('verificar_documento', args=[d.codigo])), 'por la administración del sistema')
 
 
 class TiposTests(TestCase):

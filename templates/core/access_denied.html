@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+
+{% block title %}Acceso restringido - UTEPPI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="panel-card mx-auto" style="max-width: 560px;">
+        <div class="panel-body text-center py-5">
+            <h1 class="h4 mb-2">Acceso restringido</h1>
+            <p class="text-muted mb-4">Tu rol no tiene permiso para abrir esta sección.</p>
+            <a href="{% url 'dashboard' %}" class="btn btn-primary">Volver al dashboard</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
