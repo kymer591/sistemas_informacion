@@ -93,6 +93,12 @@ class EmisionTests(Base):
 
 
 class VerificacionPublicaTests(Base):
+    def test_pagina_publica_ofrece_escaneo_qr_sin_login(self):
+        response = self.client.get(reverse('verificar_documento'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Abrir cámara y escanear')
+        self.assertContains(response, 'form-verificar')
+
     def test_valido_sin_login(self):
         d = self.emitir()
         r = self.client.get(reverse('verificar_documento', args=[d.codigo]))
@@ -151,9 +157,9 @@ class PermisosYPdfTests(Base):
         self.assertTrue(d.es_vigente)
         self.client.force_login(self.admin)
         respuesta = self.client.post(url, {'motivo': 'x'})
-        self.assertEqual(respuesta.status_code, 403)
+        self.assertEqual(respuesta.status_code, 302)
         d.refresh_from_db()
-        self.assertEqual(d.estado, 'vigente')
+        self.assertEqual(d.estado, 'anulado')
 
     def test_preparar_y_emitir_desde_destino(self):
         dest = DestinoPolicial.objects.create(personal=self.personal, tipo_destino='asignacion', lugar_destino='Sucre',
@@ -531,7 +537,9 @@ class VariosFirmantesTests(Base):
 
     def test_el_listado_muestra_la_gestion_de_firmas_solo_al_admin(self):
         self._subir(self.personal)
-        self.assertEqual(self.client.get(reverse('documentos:lista')).status_code, 403)
+        respuesta_admin = self.client.get(reverse('documentos:lista'))
+        self.assertEqual(respuesta_admin.status_code, 200)
+        self.assertContains(respuesta_admin, 'Firmas electrónicas (imágenes)')
         self.client.force_login(self.oficial)
         self.assertNotContains(self.client.get(reverse('documentos:lista')), 'Firmas electrónicas (imágenes)')
 

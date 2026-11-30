@@ -44,6 +44,7 @@
                     {% if integro and not doc.firma_pendiente and user.puede_crear %}
                     <a href="{% url 'documentos:pdf' doc.pk %}" target="_blank" class="btn btn-primary btn-sm">🖨️ Imprimir / Abrir PDF</a>
                     {% endif %}
+                    <a href="{% url 'verificar_documento' %}" class="btn btn-outline-primary btn-sm">Escanear QR / verificar</a>
                     <a href="{% url 'documentos:lista' %}" class="btn btn-outline-secondary btn-sm">Volver al listado</a>
                     {% if user.es_administrador and doc.es_vigente %}
                     <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#anularModal">Anular documento</button>

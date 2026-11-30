@@ -1,4 +1,5 @@
 from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.utils import timezone
@@ -217,16 +218,13 @@ def completar_registro(request):
     if request.user.rol != 'temporal':
         return redirect('dashboard')
 
-    try:
-        reg = request.user.registro_temporal
-    except Exception:
-        messages.error(request, ' No se encontró tu registro. Contacta al administrador.')
-        return redirect('login')
+    reg, _ = RegistroTemporal.objects.get_or_create(usuario=request.user)
 
     personal = reg.personal
     if personal is None:
         estado_activo = TipoEstado.objects.filter(nombre='Activo').first()
         if estado_activo is None:
+            logout(request)
             messages.error(request, 'No existe el estado Activo en el catálogo. Contacta al administrador.')
             return redirect('login')
         personal = PersonalPolicial(

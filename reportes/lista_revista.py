@@ -107,14 +107,6 @@ def generar_form_03(unidad):
 
 
 def generar_form_02(unidad):
-    """
-    Sección A: personal que cumple funciones, por cargo (igual que FORM-01).
-    Sección B: las 15 situaciones fijas del formulario oficial. Cada TipoEstado con
-    cumple_funciones=False se ubica en la fila oficial que corresponda por su nombre
-    (ver formato_oficial.indice_situacion). Los que no coincidan con ninguna se
-    suman a la última fila ('COMISION DIR. NAL. Y OTROS') y quedan listados en
-    'estados_sin_fila' para que el usuario ajuste el nombre del estado.
-    """
     seccion_a = _cuadro_por_cargo(unidad, solo_carrera=False, solo_cumple=True)
 
     personal_no_activo = PersonalPolicial.objects.filter(
@@ -163,7 +155,9 @@ def generar_form_07(unidad, fecha_inicio, fecha_fin):
         unidad_destino=unidad,
         fecha_inicio__gte=fecha_inicio,
         fecha_inicio__lte=fecha_fin,
-    ).select_related('personal', 'personal__grado', 'personal__cargo').order_by('fecha_inicio')
+    ).select_related('personal', 'personal__grado', 'personal__cargo').prefetch_related(
+        'personal__profesiones'
+    ).order_by('fecha_inicio')
 
     filas = []
     for d in destinos:
@@ -185,7 +179,7 @@ def generar_form_07(unidad, fecha_inicio, fecha_fin):
             'destino_anterior': d.lugar_destino,
             'celular': p.telefono_personal,
             'correo': p.correo_institucional,
-            'otra_profesion': p.otra_profesion,
+            'otra_profesion': p.profesiones_texto,
         })
     return filas
 
@@ -200,7 +194,9 @@ def generar_form_08(unidad, fecha_inicio, fecha_fin):
         fecha_fin__isnull=False,
         fecha_fin__gte=fecha_inicio,
         fecha_fin__lte=fecha_fin,
-    ).select_related('personal', 'personal__grado', 'personal__cargo', 'personal__unidad').order_by('fecha_fin')
+    ).select_related('personal', 'personal__grado', 'personal__cargo', 'personal__unidad').prefetch_related(
+        'personal__profesiones'
+    ).order_by('fecha_fin')
 
     filas = []
     for d in destinos:
@@ -221,7 +217,7 @@ def generar_form_08(unidad, fecha_inicio, fecha_fin):
             'unidad_destino_nueva': p.unidad.nombre if p.unidad_id != unidad.pk else 'No registrado',
             'celular': p.telefono_personal,
             'correo': p.correo_institucional,
-            'otra_profesion': p.otra_profesion,
+            'otra_profesion': p.profesiones_texto,
         })
     return filas
 
@@ -230,7 +226,9 @@ def generar_form_11(unidad):
     """Listado nominal completo, ordenado por grado jerárquico."""
     personal = PersonalPolicial.objects.filter(
         unidad=unidad, activo=True
-    ).select_related('grado', 'cargo').order_by('grado__orden', 'apellido_paterno')
+    ).select_related('grado', 'cargo').prefetch_related(
+        'profesiones'
+    ).order_by('grado__orden', 'apellido_paterno')
 
     filas = []
     for p in personal:
@@ -250,7 +248,7 @@ def generar_form_11(unidad):
             'destino_anterior': destino_activo.lugar_destino if destino_activo else '',
             'celular': p.telefono_personal,
             'correo': p.correo_institucional,
-            'otra_profesion': p.otra_profesion,
+            'otra_profesion': p.profesiones_texto,
         })
     return filas
 
@@ -264,7 +262,9 @@ def generar_form_12(unidad):
     for cargo in cargos:
         personal = PersonalPolicial.objects.filter(
             unidad=unidad, activo=True, cargo=cargo
-        ).select_related('grado').order_by('apellido_paterno')
+        ).select_related('grado').prefetch_related(
+            'profesiones'
+        ).order_by('apellido_paterno')
 
         filas = []
         for p in personal:
@@ -283,7 +283,7 @@ def generar_form_12(unidad):
                 'direccion': p.direccion_domicilio,
                 'celular': p.telefono_personal,
                 'correo': p.correo_institucional,
-                'otra_profesion': p.otra_profesion,
+                'otra_profesion': p.profesiones_texto,
                 'codigo': p.codigo_identificacion,
             })
 

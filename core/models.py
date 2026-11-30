@@ -1,10 +1,15 @@
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, UserManager
 from django.db import models
+
+
+class UsuarioManager(UserManager):
+    def create_superuser(self, username, email=None, password=None, **extra_fields):
+        extra_fields.setdefault('rol', 'admin')
+        return super().create_superuser(username, email, password, **extra_fields)
+
 
 class Usuario(AbstractUser):
     """
-    Modelo de usuario personalizado con sistema de roles
-    
     Roles disponibles:
     - admin: Administrador del sistema (acceso completo)
     - oficial_administrativo: Oficial Administrativo (gestión de personal y catálogos)
@@ -44,15 +49,31 @@ class Usuario(AbstractUser):
     fecha_actualizacion = models.DateTimeField(auto_now=True)
     activo              = models.BooleanField(default=True)
 
+    objects = UsuarioManager()
+
     class Meta:
         verbose_name        = 'Usuario'
         verbose_name_plural = 'Usuarios'
         db_table            = 'usuarios'
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(rol='admin') | models.Q(activo=True),
+                name='admin_users_must_be_active',
+            ),
+        ]
 
     def __str__(self):
         return f"{self.username} ({self.get_rol_display()})"
 
-    # ── Verificadores de rol ──────────────────────────────────────
+    def save(self, *args, **kwargs):
+        if self.rol == 'admin' and not self.activo:
+            self.activo = True
+            update_fields = kwargs.get('update_fields')
+            if update_fields is not None:
+                kwargs['update_fields'] = set(update_fields) | {'activo'}
+        super().save(*args, **kwargs)
+
+    # rol ──────────────────────────────────────
     def es_administrador(self):
         return self.rol == 'admin'
 

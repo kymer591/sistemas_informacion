@@ -14,7 +14,18 @@
                 <div class="panel-body">
                     <form method="post">
                         {% csrf_token %}
-                        {{ form|crispy }}
+                        {% for field in form %}
+                            {% if field.name == 'comandante' %}
+                                {{ field|as_crispy_field }}
+                                <datalist id="personal-comandante-opciones">
+                                    {% for persona in personal_sugerencias %}
+                                        <option value="{{ persona.grado.abreviatura }} {{ persona.nombre_completo }} (CI: {{ persona.ci }})"></option>
+                                    {% endfor %}
+                                </datalist>
+                            {% else %}
+                                {{ field|as_crispy_field }}
+                            {% endif %}
+                        {% endfor %}
                         <div class="mt-3 d-flex gap-2">
                             <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
                             <a href="{% url 'unidad_list' %}" class="btn btn-outline-secondary btn-sm">Cancelar</a>

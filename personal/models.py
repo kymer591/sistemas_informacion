@@ -1,13 +1,31 @@
 from django.db import models
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
+from django.utils import timezone
+
+
+def validar_fecha_nacimiento_mayor_edad(fecha_nacimiento):
+    if fecha_nacimiento is None:
+        return
+
+    hoy = timezone.localdate()
+    if fecha_nacimiento > hoy:
+        raise ValidationError('La fecha de nacimiento no puede ser futura.')
+
+    try:
+        fecha_mayoria_edad = hoy.replace(year=hoy.year - 18)
+    except ValueError:
+        fecha_mayoria_edad = hoy.replace(year=hoy.year - 18, month=2, day=28)
+
+    if fecha_nacimiento > fecha_mayoria_edad:
+        raise ValidationError('El personal debe tener como mínimo 18 años.')
 
 class PersonalPolicial(models.Model):
     GENERO_CHOICES = [
         ('M', 'Masculino'),
         ('F', 'Femenino'),
     ]
-
     # Información básica
     codigo_identificacion = models.CharField(max_length=20, unique=True)
     ci = models.CharField(max_length=15, unique=True)
@@ -17,13 +35,11 @@ class PersonalPolicial(models.Model):
     apellido_materno = models.CharField(max_length=100, blank=True)
     fecha_nacimiento = models.DateField()
     genero = models.CharField(max_length=1, choices=GENERO_CHOICES)
-    
     # Información laboral
     grado = models.ForeignKey('catalogos.Grado', on_delete=models.PROTECT)
     unidad = models.ForeignKey('catalogos.Unidad', on_delete=models.PROTECT)
     estado_actual = models.ForeignKey('catalogos.TipoEstado', on_delete=models.PROTECT)
     fecha_ingreso = models.DateField()
-    
     # Contacto
     telefono_personal = models.CharField(max_length=15, blank=True, null=True)
     telefono_emergencia = models.CharField(max_length=15, blank=True, null=True)
@@ -56,7 +72,7 @@ class PersonalPolicial(models.Model):
         verbose_name='Otra profesión (Licenciatura/Técnico)',
         help_text='Profesión fuera de la institución policial'
     )
-    
+
     # Control
     foto = models.ImageField(upload_to='personal/fotos/', blank=True, null=True)
     qr_code = models.CharField(max_length=50, unique=True, blank=True, null=True)
@@ -76,6 +92,44 @@ class PersonalPolicial(models.Model):
         return ' '.join(part for part in (
             self.nombres, self.apellido_paterno, self.apellido_materno
         ) if part)
+
+    def clean(self):
+        super().clean()
+        validar_fecha_nacimiento_mayor_edad(self.fecha_nacimiento)
+
+
+    @property
+    def profesiones_texto(self):
+        profesiones = [profesion.nombre for profesion in self.profesiones.all()]
+        profesion_anterior = (self.otra_profesion or '').strip()
+        if profesion_anterior and profesion_anterior not in profesiones:
+            profesiones.append(profesion_anterior)
+        return ', '.join(profesiones)
+
+
+class ProfesionPersonal(models.Model):
+    personal = models.ForeignKey(
+        PersonalPolicial,
+        on_delete=models.CASCADE,
+        related_name='profesiones',
+    )
+    nombre = models.CharField(max_length=200, verbose_name='Profesión')
+    respaldo_documento = models.FileField(
+        upload_to='personal/profesiones/respaldo/',
+        blank=True,
+        null=True,
+        validators=[FileExtensionValidator(['pdf'])],
+        verbose_name='Documento PDF de respaldo',
+    )
+
+    class Meta:
+        verbose_name = 'Profesión adicional'
+        verbose_name_plural = 'Profesiones adicionales'
+        ordering = ['id']
+
+    def __str__(self):
+        return self.nombre
+
 
 class KardexDigital(models.Model):
     TIPO_REGISTRO_CHOICES = [

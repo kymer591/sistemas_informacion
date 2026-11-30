@@ -1,5 +1,7 @@
 import io
-from django.http import HttpResponse, JsonResponse
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_GET
 from openpyxl import Workbook
@@ -20,9 +22,16 @@ from .models import (
     PermisoLicencia,
     SancionAplicada,
     FelicitacionAplicada,
-    KardexDigital
+    KardexDigital,
+    ProfesionPersonal,
 )
-from .forms import AsignarPersonalUnidadForm, DestinoPolicialForm, UnidadTemporalForm
+from .forms import (
+    AsignarPersonalUnidadForm,
+    DestinoPolicialForm,
+    PersonalPolicialForm,
+    ProfesionPersonalFormSet,
+    UnidadTemporalForm,
+)
 from catalogos.models import TipoFelicitacion
 from catalogos.models import Unidad
 
@@ -108,9 +117,62 @@ def buscar_personal(request):
     return JsonResponse({'results': resultados})
 
 
+@login_required
+def descargar_respaldo_profesiones(request, pk, profesion_id):
+    if not request.user.puede_consultar():
+        raise PermissionDenied
+    profesion = get_object_or_404(
+        ProfesionPersonal,
+        pk=profesion_id,
+        personal_id=pk,
+    )
+    if not profesion.respaldo_documento:
+        raise Http404('No hay un documento de respaldo registrado.')
+    try:
+        documento = profesion.respaldo_documento.open('rb')
+    except FileNotFoundError as error:
+        raise Http404('El documento de respaldo no está disponible.') from error
+    return FileResponse(
+        documento,
+        as_attachment=True,
+        filename='respaldo_profesion.pdf',
+        content_type='application/pdf',
+    )
+
+
 # ==========================================
 # VISTAS PARA PERSONAL
 # ==========================================
+
+class ProfesionesPersonalMixin:
+    def get_profesiones_formset(self, instance):
+        kwargs = {'instance': instance}
+        if self.request.method == 'POST':
+            kwargs.update(data=self.request.POST, files=self.request.FILES)
+        return ProfesionPersonalFormSet(**kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        form = kwargs.get('form', context.get('form'))
+        instance = form.instance if form else (self.object or PersonalPolicial())
+        context['profesiones_formset'] = self.get_profesiones_formset(instance)
+        return context
+
+    def form_valid(self, form):
+        formset = self.get_profesiones_formset(form.instance)
+        if not formset.is_valid():
+            return self.form_invalid(form)
+
+        with transaction.atomic():
+            response = super().form_valid(form)
+            formset.instance = self.object
+            formset.save()
+            self.object.otra_profesion = (
+                self.object.profesiones.values_list('nombre', flat=True).first() or None
+            )
+            self.object.save(update_fields=['otra_profesion'])
+        return response
+
 
 class PersonalListView(UsuarioAutorizadoRequiredMixin, ListView):
     model = PersonalPolicial
@@ -174,39 +236,20 @@ class PersonalListView(UsuarioAutorizadoRequiredMixin, ListView):
         return context
 
 
-class PersonalCreateView(BitacoraMixin, PuedeCrearMixin, CreateView):
+class PersonalCreateView(ProfesionesPersonalMixin, BitacoraMixin, PuedeCrearMixin, CreateView):
     bitacora_modulo = 'personal'
     model = PersonalPolicial
     template_name = 'personal/personal_form.html'
-    fields = [
-        'codigo_identificacion', 'ci', 'expedido',
-        'nombres', 'apellido_paterno', 'apellido_materno',
-        'fecha_nacimiento', 'genero',
-        'grado', 'unidad', 'estado_actual', 'fecha_ingreso',
-        'cargo','tipo_carrera',
-        'telefono_personal', 'telefono_emergencia',
-        'correo_institucional', 'direccion_domicilio',
-        'otra_profesion',
-        'activo',
-    ]
+    form_class = PersonalPolicialForm
     success_url = reverse_lazy('personal_list')
 
 
-class PersonalUpdateView(BitacoraMixin, PuedeEditarMixin, UpdateView):
+class PersonalUpdateView(ProfesionesPersonalMixin, BitacoraMixin, PuedeEditarMixin, UpdateView):
     bitacora_modulo = 'personal'
     model = PersonalPolicial
+    context_object_name = 'persona'
     template_name = 'personal/personal_form.html'
-    fields = [
-        'codigo_identificacion', 'ci', 'expedido',
-        'nombres', 'apellido_paterno', 'apellido_materno',
-        'fecha_nacimiento', 'genero',
-        'grado', 'unidad', 'estado_actual', 'fecha_ingreso',
-        'cargo','tipo_carrera',
-        'telefono_personal', 'telefono_emergencia',
-        'correo_institucional', 'direccion_domicilio',
-        'otra_profesion',
-        'activo',
-    ]
+    form_class = PersonalPolicialForm
     success_url = reverse_lazy('personal_list')
 
 
@@ -219,6 +262,7 @@ class PersonalDetailView(UsuarioAutorizadoRequiredMixin, DetailView):
         return PersonalPolicial.objects.select_related(
             'grado', 'cargo', 'unidad', 'estado_actual'
         ).prefetch_related(
+            'profesiones',
             'destinos__unidad_destino',
             'kardex',
             'sanciones_aplicadas__tipo_sancion',
@@ -797,7 +841,7 @@ def _build_workbook(queryset):
                 if destino_anterior else '',
             p.telefono_personal or '',
             p.correo_institucional or '',
-            p.otra_profesion or '',
+            p.profesiones_texto,
         ]
 
         fill = alt_fill if row_idx % 2 == 0 else None
@@ -830,7 +874,7 @@ class ReportePersonalView(OficialAdministrativoRequiredMixin, ListView):
     def _queryset_filtrado(self):
         return _filtrar_reporte_personal(self.request.GET).select_related(
             'grado', 'unidad', 'estado_actual'
-        ).prefetch_related('destinos__unidad_destino').order_by(
+        ).prefetch_related('destinos__unidad_destino', 'profesiones').order_by(
             'grado__orden', 'apellido_paterno', 'nombres'
         )
 
@@ -882,7 +926,7 @@ def exportar_personal_excel(request):
 
     qs = _filtrar_reporte_personal(request.GET).select_related(
         'grado', 'unidad', 'estado_actual'
-    ).prefetch_related('destinos__unidad_destino').order_by(
+    ).prefetch_related('destinos__unidad_destino', 'profesiones').order_by(
         'grado__orden', 'apellido_paterno', 'nombres'
     )
 

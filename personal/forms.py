@@ -1,10 +1,125 @@
 from django import forms
+from django.core.files.uploadedfile import UploadedFile
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.forms import inlineformset_factory
+from django.forms.models import BaseInlineFormSet
 from uuid import uuid4
 
-from .models import DestinoPolicial, PersonalPolicial
+from .models import (
+    DestinoPolicial,
+    PersonalPolicial,
+    ProfesionPersonal,
+    validar_fecha_nacimiento_mayor_edad,
+)
 from catalogos.models import Unidad
+
+
+class PersonalPolicialForm(forms.ModelForm):
+    class Meta:
+        model = PersonalPolicial
+        fields = [
+            'codigo_identificacion', 'ci', 'expedido',
+            'nombres', 'apellido_paterno', 'apellido_materno',
+            'fecha_nacimiento', 'genero',
+            'grado', 'unidad', 'estado_actual', 'fecha_ingreso',
+            'cargo', 'tipo_carrera',
+            'telefono_personal', 'telefono_emergencia',
+            'correo_institucional', 'direccion_domicilio',
+            'activo',
+        ]
+        widgets = {
+            'fecha_nacimiento': forms.DateInput(attrs={'type': 'date'}),
+            'fecha_ingreso': forms.DateInput(attrs={'type': 'date'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        hoy = timezone.localdate()
+        try:
+            fecha_mayoria_edad = hoy.replace(year=hoy.year - 18)
+        except ValueError:
+            fecha_mayoria_edad = hoy.replace(year=hoy.year - 18, month=2, day=28)
+        self.fields['fecha_nacimiento'].widget.attrs['max'] = fecha_mayoria_edad.isoformat()
+
+    def clean_fecha_nacimiento(self):
+        fecha_nacimiento = self.cleaned_data.get('fecha_nacimiento')
+        validar_fecha_nacimiento_mayor_edad(fecha_nacimiento)
+        return fecha_nacimiento
+
+
+class ProfesionPersonalForm(forms.ModelForm):
+    class Meta:
+        model = ProfesionPersonal
+        fields = ['nombre', 'respaldo_documento']
+        widgets = {
+            'nombre': forms.TextInput(attrs={'placeholder': 'Ej.: Licenciatura en Derecho'}),
+            'respaldo_documento': forms.FileInput(attrs={'accept': 'application/pdf,.pdf'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['nombre'].required = False
+        self.fields['respaldo_documento'].required = False
+        self.fields['respaldo_documento'].help_text = (
+            'PDF obligatorio para cada profesión registrada.'
+        )
+
+    def clean_respaldo_documento(self):
+        respaldo = self.cleaned_data.get('respaldo_documento')
+        if isinstance(respaldo, UploadedFile):
+            if not respaldo.name.lower().endswith('.pdf'):
+                raise forms.ValidationError('El documento de respaldo debe tener formato PDF.')
+            if b'%PDF-' not in respaldo.read(1024):
+                raise forms.ValidationError('El archivo seleccionado no es un documento PDF válido.')
+            respaldo.seek(0)
+        return respaldo
+
+    def clean(self):
+        cleaned_data = super().clean()
+        nombre = (cleaned_data.get('nombre') or '').strip()
+        respaldo = cleaned_data.get('respaldo_documento')
+        if nombre and not respaldo and not self.instance.respaldo_documento:
+            self.add_error(
+                'respaldo_documento',
+                'Adjunta un documento PDF para esta profesión.',
+            )
+        return cleaned_data
+
+
+class ProfesionPersonalFormSetBase(BaseInlineFormSet):
+    def _should_delete_form(self, form):
+        if not (form.cleaned_data.get('nombre') or '').strip():
+            return True
+        return super()._should_delete_form(form)
+
+    def save_existing(self, form, obj, commit=True):
+        archivo_anterior = obj.respaldo_documento.name
+        obj = super().save_existing(form, obj, commit)
+        archivo_nuevo = obj.respaldo_documento.name
+        if commit and archivo_anterior and archivo_anterior != archivo_nuevo:
+            storage = obj.respaldo_documento.storage
+            transaction.on_commit(lambda: storage.delete(archivo_anterior))
+        return obj
+
+    def delete_existing(self, obj, commit=True):
+        if commit and obj.respaldo_documento:
+            storage = obj.respaldo_documento.storage
+            nombre_archivo = obj.respaldo_documento.name
+            transaction.on_commit(lambda: storage.delete(nombre_archivo))
+        return super().delete_existing(obj, commit)
+
+
+ProfesionPersonalFormSet = inlineformset_factory(
+    PersonalPolicial,
+    ProfesionPersonal,
+    form=ProfesionPersonalForm,
+    formset=ProfesionPersonalFormSetBase,
+    fields=['nombre', 'respaldo_documento'],
+    extra=1,
+    can_delete=True,
+)
 
 
 class UnidadTemporalForm(forms.ModelForm):

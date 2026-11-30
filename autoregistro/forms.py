@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.core.validators import MinLengthValidator
-from personal.models import PersonalPolicial
+from personal.models import PersonalPolicial, validar_fecha_nacimiento_mayor_edad
 
 
 class CrearTemporalForm(forms.Form):
@@ -124,6 +124,13 @@ class CompletarRegistroForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        from django.utils import timezone
+        hoy = timezone.localdate()
+        try:
+            fecha_mayoria_edad = hoy.replace(year=hoy.year - 18)
+        except ValueError:
+            fecha_mayoria_edad = hoy.replace(year=hoy.year - 18, month=2, day=28)
+        self.fields['fecha_nacimiento'].widget.attrs['max'] = fecha_mayoria_edad.isoformat()
         self.fields['codigo_identificacion'].initial = (
             self.instance.codigo_identificacion or self.instance.ci
         )
@@ -137,6 +144,11 @@ class CompletarRegistroForm(forms.ModelForm):
         for name, field in self.fields.items():
             if name not in obligatorios:
                 field.required = False
+
+    def clean_fecha_nacimiento(self):
+        fecha_nacimiento = self.cleaned_data.get('fecha_nacimiento')
+        validar_fecha_nacimiento_mayor_edad(fecha_nacimiento)
+        return fecha_nacimiento
 
 
 class CambiarPasswordTemporalForm(forms.Form):

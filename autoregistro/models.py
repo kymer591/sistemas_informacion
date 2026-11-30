@@ -3,11 +3,6 @@ from django.conf import settings
 
 
 class RegistroTemporal(models.Model):
-    """
-    Registro incompleto creado por el administrativo.
-    El policía lo completa al iniciar sesión con su usuario temporal.
-    Una vez aprobado, el usuario pasa a ser cuenta normal.
-    """
     ESTADO_CHOICES = [
         ('pendiente',  'Pendiente — esperando que el policía complete sus datos'),
         ('completado', 'Completado — esperando revisión del administrativo'),

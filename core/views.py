@@ -27,7 +27,6 @@ from reportes.utils import registrar_log
 # ==========================================
 
 def custom_login(request):
-    # Login/logout ya se registran automáticamente via señales en reportes/signals.py
     if request.user.is_authenticated:
         if not request.user.activo:
             return render(request, 'core/cuenta_desactivada.html', {'user': request.user})
@@ -61,7 +60,6 @@ def custom_login(request):
                 login(request, user)
                 if not user.activo:
                     return render(request, 'core/cuenta_desactivada.html', {'user': user})
-                # Usuario temporal → solo puede completar su registro
                 if user.rol == 'temporal':
                     return redirect('autoregistro:completar_registro')
                 messages.success(request, f' Bienvenido {username}!')
@@ -117,7 +115,7 @@ def dashboard(request):
         'personal_activo'   : personal_activo,
         'personal_licencia' : personal_licencia,
         'personal_por_unidad': list(personal_por_unidad),
-        'ultimos_registros' : ultimos_registros,
+        'ultimos_registros' : ultimos_registros,    
         'solicitudes_recientes': solicitudes_recientes,
     }
     return render(request, 'dashboard.html', context)
@@ -199,6 +197,12 @@ def configuracion_cuenta(request):
 # ==========================================
 
 class AsignarRolForm(forms.ModelForm):
+    username = forms.CharField(
+        label='Usuario',
+        required=True,
+        disabled=True,
+        widget=forms.TextInput(attrs={'class': 'form-control'}),
+    )
     cambiar_password = forms.BooleanField(
         required=False, initial=False,
         widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
@@ -209,6 +213,26 @@ class AsignarRolForm(forms.ModelForm):
         help_text='Dejar vacío para mantener la contraseña actual'
     )
 
+    def __init__(self, *args, personal=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.personal = personal or getattr(self.instance, 'personal', None)
+        self.fields['rol'].choices = [
+            choice for choice in self.fields['rol'].choices
+            if choice[0] != 'temporal'
+        ]
+        if self.personal:
+            self.fields['username'].initial = self.personal.ci
+        if self.instance.pk and self.instance.rol == 'admin':
+            self.fields['activo'].disabled = True
+            self.fields['activo'].help_text = 'La cuenta administradora siempre permanece activa.'
+            self.initial['activo'] = True
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get('rol') == 'admin':
+            cleaned_data['activo'] = True
+        return cleaned_data
+
     class Meta:
         model  = Usuario
         fields = ['username', 'rol', 'activo']
@@ -217,13 +241,12 @@ class AsignarRolForm(forms.ModelForm):
             'rol'     : forms.Select(attrs={'class': 'form-control'}),
             'activo'  : forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }
-
     def clean_password(self):
         password = self.cleaned_data.get('password', '')
         if self.instance.pk and not self.cleaned_data.get('cambiar_password'):
             return ''
         if not self.instance.pk and len(password) < 12:
-            raise forms.ValidationError('Define una contrasena temporal de al menos 12 caracteres.')
+            raise forms.ValidationError('Define una contraseña temporal de al menos 12 caracteres.')
         if password:
             from django.contrib.auth.password_validation import validate_password
             validate_password(password, self.instance)
@@ -277,6 +300,29 @@ class AsignarRolUpdateView(AdminRequiredMixin, UpdateView):
     form_class    = AsignarRolForm
     success_url   = reverse_lazy('asignar_rol_list')
 
+    def _redirigir_temporal(self):
+        self.object = self.get_object()
+        usuario = self._get_usuario()
+        if usuario and usuario.rol == 'temporal':
+            messages.info(
+                self.request,
+                'Las cuentas temporales se gestionan desde su sección de auto-registro.',
+            )
+            return redirect('autoregistro:lista_temporales')
+        return None
+
+    def get(self, request, *args, **kwargs):
+        respuesta = self._redirigir_temporal()
+        if respuesta:
+            return respuesta
+        return super().get(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        respuesta = self._redirigir_temporal()
+        if respuesta:
+            return respuesta
+        return super().post(request, *args, **kwargs)
+
     def _get_usuario(self):
         try:
             return Usuario.objects.get(personal=self.object)
@@ -293,6 +339,7 @@ class AsignarRolUpdateView(AdminRequiredMixin, UpdateView):
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
         kwargs['instance'] = self._get_usuario()
+        kwargs['personal'] = self.object
         return kwargs
 
     def get_context_data(self, **kwargs):
@@ -309,12 +356,14 @@ class AsignarRolUpdateView(AdminRequiredMixin, UpdateView):
         es_nuevo = not usuario.pk
 
         usuario.personal = personal
+        usuario.username = personal.ci
 
         password = form.cleaned_data.get('password')
         if password:
             usuario.set_password(password)
         elif es_nuevo:
-            raise ValueError('La cuenta nueva requiere una contrasena temporal segura.')
+            form.add_error('password', 'La cuenta nueva requiere una contraseña temporal segura.')
+            return self.form_invalid(form)
 
         usuario.save()
 
@@ -390,6 +439,12 @@ def toggle_usuario_activo(request, user_id):
 
         if usuario.id == request.user.id:
             return JsonResponse({'error': 'No puedes desactivarte a ti mismo'}, status=400)
+
+        if usuario.rol == 'admin':
+            return JsonResponse({
+                'error': 'Las cuentas administradoras siempre deben permanecer activas',
+                'activo': True,
+            }, status=400)
 
         usuario.activo = not usuario.activo
         usuario.save()

@@ -1,6 +1,7 @@
 from django.urls import reverse_lazy
 from django.views.generic import ListView, CreateView, UpdateView, DeleteView
 from django.contrib.auth.mixins import LoginRequiredMixin
+from .forms import UnidadForm
 from .models import Grado, Unidad, TipoEstado, TipoSancion, TipoFelicitacion, Cargo
 
 from core.mixins import (
@@ -55,17 +56,27 @@ class UnidadCreateView(BitacoraMixin, PuedeCrearMixin, CreateView):
     bitacora_modulo = 'catalogos'
     model = Unidad
     template_name = 'catalogos/unidad_form.html'
-    fields = ['codigo', 'nombre', 'descripcion', 'activa', 'ciudad', 'direccion', 'correo_electronico', 'comandante']
+    form_class = UnidadForm
     success_url = reverse_lazy('unidad_list')
     login_url = 'login'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['personal_sugerencias'] = context['form'].personal_sugerencias
+        return context
 
 class UnidadUpdateView(BitacoraMixin, PuedeEditarMixin, UpdateView):
     bitacora_modulo = 'catalogos'
     model = Unidad
     template_name = 'catalogos/unidad_form.html'
-    fields = ['codigo', 'nombre', 'descripcion', 'activa', 'ciudad', 'direccion', 'correo_electronico', 'comandante']
+    form_class = UnidadForm
     success_url = reverse_lazy('unidad_list')
     login_url = 'login'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['personal_sugerencias'] = context['form'].personal_sugerencias
+        return context
 
 class UnidadDeleteView(BitacoraMixin, PuedeEliminarMixin, DeleteView):
     bitacora_modulo = 'catalogos'

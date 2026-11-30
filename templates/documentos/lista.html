@@ -6,6 +6,9 @@
 <div class="container-fluid">
     <div class="page-header">
         <h4 class="mb-0">Documentos oficiales emitidos</h4>
+        <a href="{% url 'verificar_documento' %}" class="btn btn-outline-primary btn-sm">
+            <i class="fas fa-qrcode"></i> Escanear QR / verificar
+        </a>
     </div>
 
     {% if es_admin %}

@@ -7,6 +7,7 @@ urlpatterns = [
     path('nuevo/', views.PersonalCreateView.as_view(), name='personal_create'),
     path('editar/<int:pk>/', views.PersonalUpdateView.as_view(), name='personal_update'),
     path('detalle/<int:pk>/', views.PersonalDetailView.as_view(), name='personal_detail'),
+    path('<int:pk>/profesiones/<int:profesion_id>/respaldo/', views.descargar_respaldo_profesiones, name='descargar_respaldo_profesiones'),
     path('eliminar/<int:pk>/', views.PersonalDeleteView.as_view(), name='personal_delete'),
     path('<int:personal_id>/kardex/', views.KardexPersonalListView.as_view(), name='kardex_list'),
     path('<int:personal_id>/kardex/nuevo/', views.KardexCreateView.as_view(), name='kardex_create'),

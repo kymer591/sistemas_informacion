@@ -103,7 +103,19 @@
                     <p class="mb-2"><strong>Fecha Nacimiento:</strong> {{ persona.fecha_nacimiento }}</p>
                     <p class="mb-2"><strong>Género:</strong> {{ persona.get_genero_display }}</p>
                     <p class="mb-2"><strong>Fecha Ingreso:</strong> {{ persona.fecha_ingreso }}</p>
-                    <p class="mb-0"><strong>Otra Profesión:</strong> {{ persona.otra_profesion|default:"No registrado" }}</p>
+                    <strong>Profesiones:</strong>
+                    <ul class="mb-0">
+                        {% for profesion in persona.profesiones.all %}
+                        <li>
+                            {{ profesion.nombre }}
+                            {% if profesion.respaldo_documento %}
+                            <a href="{% url 'descargar_respaldo_profesiones' persona.pk profesion.pk %}">Ver PDF</a>
+                            {% endif %}
+                        </li>
+                        {% empty %}
+                        <li>{{ persona.otra_profesion|default:"No registrado" }}</li>
+                        {% endfor %}
+                    </ul>
                 </div>
             </div>
 

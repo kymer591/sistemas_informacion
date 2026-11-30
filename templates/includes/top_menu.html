@@ -11,11 +11,35 @@
         </div>
     {% elif 'destinos' in request.path or 'antecedentes' in request.path or 'asignar-roles' in request.path or 'toggle-usuario' in request.path %}
         <h5 class="topbar-title">Gestión de Personal</h5>
-        <div class="btn-group flex-wrap" role="group">
-            <a href="{% url 'destino_list' %}" class="topmenu-link">Lista de destinos</a>
-            <a href="{% url 'destino_temporal_create' %}" class="topmenu-link {% if request.resolver_match.url_name == 'destino_temporal_create' %}active{% endif %}">Agregar destino temporal</a>
-            <a href="{% url 'antecedentes_buscar' %}" class="topmenu-link">Antecedentes</a>
-            <a href="{% url 'asignar_rol_list' %}" class="topmenu-link {% if 'asignar-roles' in request.path or 'toggle-usuario' in request.path %}active{% endif %}">Asignar Roles</a>
+        <div class="d-flex flex-wrap gap-2" role="group" aria-label="Opciones de gestión de personal">
+            <div class="dropdown">
+                <button class="topmenu-link dropdown-toggle {% if 'destinos' in request.path %}active{% endif %}"
+                        type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    Destinos
+                </button>
+                <ul class="dropdown-menu">
+                    <li><a href="{% url 'destino_list' %}" class="dropdown-item">Lista de destinos</a></li>
+                    <li><a href="{% url 'destino_temporal_create' %}" class="dropdown-item {% if request.resolver_match.url_name == 'destino_temporal_create' %}active{% endif %}">Agregar destino temporal</a></li>
+                </ul>
+            </div>
+            <div class="dropdown">
+                <button class="topmenu-link dropdown-toggle {% if 'antecedentes' in request.path %}active{% endif %}"
+                        type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    Consultas y situación
+                </button>
+                <ul class="dropdown-menu">
+                    <li><a href="{% url 'antecedentes_buscar' %}" class="dropdown-item {% if 'antecedentes' in request.path %}active{% endif %}">Antecedentes</a></li>
+                </ul>
+            </div>
+            <div class="dropdown">
+                <button class="topmenu-link dropdown-toggle {% if 'asignar-roles' in request.path or 'toggle-usuario' in request.path %}active{% endif %}"
+                        type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    Accesos
+                </button>
+                <ul class="dropdown-menu">
+                    <li><a href="{% url 'asignar_rol_list' %}" class="dropdown-item {% if 'asignar-roles' in request.path or 'toggle-usuario' in request.path %}active{% endif %}">Asignar Roles</a></li>
+                </ul>
+            </div>
         </div>
     {% elif '/reportes/' in request.path or '/personal/reporte/' in request.path %}
         <h5 class="topbar-title">Reportes</h5>
@@ -93,20 +117,59 @@
 
     {% elif 'destinos' in request.path or 'permisos' in request.path or 'sanciones' in request.path or 'felicitaciones' in request.path or 'autoregistro' in request.path or 'antecedentes' in request.path %}
         <h5 class="topbar-title">Gestión de Personal</h5>
-        <div class="btn-group flex-wrap" role="group">
-            <a href="{% url 'destino_create' %}" class="topmenu-link {% if request.resolver_match.url_name == 'destino_create' %}active{% endif %}">Registrar Destino</a>
-            <a href="{% url 'destino_list' %}" class="topmenu-link {% if request.resolver_match.url_name == 'destino_list' %}active{% endif %}">Destinos</a>
-            <span class="topmenu-link disabled" title="Selecciona un policía desde Personal">Asignar Destino a Personal</span>
-            {% if user.puede_gestionar_sanciones %}
-            <a href="{% url 'sancion_create' %}" class="topmenu-link {% if request.resolver_match.url_name == 'sancion_create' %}active{% endif %}">Registrar Sanción</a>
-            {% endif %}
-            <a href="{% url 'felicitacion_create' %}" class="topmenu-link {% if request.resolver_match.url_name == 'felicitacion_create' %}active{% endif %}">Registrar Felicitación</a>
-            <a href="{% url 'antecedentes_buscar' %}" class="topmenu-link {% if 'antecedentes' in request.path %}active{% endif %}">Consultar Antecedentes</a>
-            <a href="{% url 'permiso_list' %}" class="topmenu-link {% if request.resolver_match.url_name == 'permiso_list' %}active{% endif %}">Solicitudes Pendientes</a>
-            <a href="{% url 'autoregistro:crear_temporal' %}" class="topmenu-link {% if request.resolver_match.url_name == 'crear_temporal' %}active{% endif %}">Generar Credencial Temporal</a>
-            <a href="{% url 'autoregistro:lista_temporales' %}" class="topmenu-link {% if request.resolver_match.url_name == 'lista_temporales' %}active{% endif %}">Listado de Credenciales</a>
-            <a href="{% url 'baja_list' %}" class="topmenu-link {% if request.resolver_match.url_name == 'baja_list' %}active{% endif %}">Bajas</a>
-            <a href="{% url 'fallecimiento_list' %}" class="topmenu-link {% if request.resolver_match.url_name == 'fallecimiento_list' %}active{% endif %}">Fallecimientos</a>
+        <div class="d-flex flex-wrap gap-2" role="group" aria-label="Opciones de gestión de personal">
+            <div class="dropdown">
+                <button class="topmenu-link dropdown-toggle {% if 'destinos' in request.path %}active{% endif %}"
+                        type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    Destinos
+                </button>
+                <ul class="dropdown-menu">
+                    <li><a href="{% url 'destino_create' %}" class="dropdown-item {% if request.resolver_match.url_name == 'destino_create' %}active{% endif %}">Registrar Destino</a></li>
+                    <li><a href="{% url 'destino_list' %}" class="dropdown-item {% if request.resolver_match.url_name == 'destino_list' %}active{% endif %}">Destinos</a></li>
+                </ul>
+            </div>
+            <div class="dropdown">
+                <button class="topmenu-link dropdown-toggle {% if 'permisos' in request.path %}active{% endif %}"
+                        type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    Permisos
+                </button>
+                <ul class="dropdown-menu">
+                    <li><a href="{% url 'permiso_list' %}" class="dropdown-item {% if request.resolver_match.url_name == 'permiso_list' %}active{% endif %}">Solicitudes Pendientes</a></li>
+                </ul>
+            </div>
+            <div class="dropdown">
+                <button class="topmenu-link dropdown-toggle {% if 'sanciones' in request.path or 'felicitaciones' in request.path %}active{% endif %}"
+                        type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    Reconocimientos y disciplina
+                </button>
+                <ul class="dropdown-menu">
+                    {% if user.puede_gestionar_sanciones %}
+                    <li><a href="{% url 'sancion_create' %}" class="dropdown-item {% if request.resolver_match.url_name == 'sancion_create' %}active{% endif %}">Registrar Sanción</a></li>
+                    {% endif %}
+                    <li><a href="{% url 'felicitacion_create' %}" class="dropdown-item {% if request.resolver_match.url_name == 'felicitacion_create' %}active{% endif %}">Registrar Felicitación</a></li>
+                </ul>
+            </div>
+            <div class="dropdown">
+                <button class="topmenu-link dropdown-toggle {% if 'antecedentes' in request.path or 'bajas' in request.path or 'fallecimientos' in request.path %}active{% endif %}"
+                        type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    Consultas y situación
+                </button>
+                <ul class="dropdown-menu">
+                    <li><a href="{% url 'antecedentes_buscar' %}" class="dropdown-item {% if 'antecedentes' in request.path %}active{% endif %}">Consultar Antecedentes</a></li>
+                    <li><a href="{% url 'baja_list' %}" class="dropdown-item {% if request.resolver_match.url_name == 'baja_list' %}active{% endif %}">Bajas</a></li>
+                    <li><a href="{% url 'fallecimiento_list' %}" class="dropdown-item {% if request.resolver_match.url_name == 'fallecimiento_list' %}active{% endif %}">Fallecimientos</a></li>
+                </ul>
+            </div>
+            <div class="dropdown">
+                <button class="topmenu-link dropdown-toggle {% if 'autoregistro' in request.path %}active{% endif %}"
+                        type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    Accesos
+                </button>
+                <ul class="dropdown-menu">
+                    <li><a href="{% url 'autoregistro:crear_temporal' %}" class="dropdown-item {% if request.resolver_match.url_name == 'crear_temporal' %}active{% endif %}">Generar Credencial Temporal</a></li>
+                    <li><a href="{% url 'autoregistro:lista_temporales' %}" class="dropdown-item {% if request.resolver_match.url_name == 'lista_temporales' %}active{% endif %}">Listado de Credenciales</a></li>
+                </ul>
+            </div>
         </div>
 
     {% elif 'reporte' in request.path %}

@@ -25,6 +25,11 @@ if not DEBUG and not ALLOWED_HOSTS:
 if DEBUG and not ALLOWED_HOSTS:
     ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 
+try:
+    PG_DUMP_TIMEOUT_SECONDS = int(os.environ.get('PG_DUMP_TIMEOUT_SECONDS', '1800'))
+except (TypeError, ValueError):
+    PG_DUMP_TIMEOUT_SECONDS = 1800
+
 CSRF_TRUSTED_ORIGINS = [
     origin.strip() for origin in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',')
     if origin.strip()
@@ -65,7 +70,6 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'core.middleware.CheckActiveUserMiddleware',
-    'core.middleware.AdminScopeMiddleware',
 ]
 
 ROOT_URLCONF = 'gestion_policial.urls'
@@ -140,6 +144,8 @@ STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
 
 # ── Otros ─────────────────────────────────────────────────────────
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

@@ -7,10 +7,6 @@ from . import seguridad
 class DocumentoOficial(models.Model):
     """
     Documento oficial emitido por el sistema (memorándum).
-
-    Al emitirse se guarda una COPIA INMUTABLE del contenido (`contenido`), de modo que
-    reimprimir siempre produce el mismo documento aunque luego cambie el registro de origen
-    (cambio de grado, de unidad, edición del destino, etc.).
     """
     TIPO_CHOICES = [
         ('designacion_cargo', 'Designación de cargo'),

@@ -22,6 +22,11 @@
         button { margin-top:10px; width:100%; padding:10px; font-size:1rem; border:0; border-radius:6px; background:#1d4ed8; color:#fff; }
         .nota { font-size:.8rem; color:#6b7280; text-align:center; }
         code { background:#eef1f5; padding:1px 5px; border-radius:4px; }
+        video { display:block; width:100%; max-height:60vh; background:#111; border-radius:8px; margin-top:12px; }
+        .camara { background:#f8fafc; border:1px solid #d5dbe3; }
+        .camara button { background:#14532d; }
+        .camara button.secundario { background:#475569; }
+        .estado-camara { min-height:1.2em; font-size:.85rem; color:#475569; margin-top:8px; }
     </style>
 </head>
 <body>
@@ -65,13 +70,119 @@
     <p class="nota">Compare estos datos con el documento impreso. Si no coinciden, el papel no es auténtico.</p>
     {% endif %}
 
+    <div class="card camara">
+        <strong>Escanear código QR con la cámara</strong>
+        <p class="nota">Disponible desde un navegador compatible y con conexión segura (HTTPS). No se guarda ninguna imagen.</p>
+        <button type="button" id="iniciar-camara">Abrir cámara y escanear</button>
+        <button type="button" id="detener-camara" class="secundario" hidden>Detener cámara</button>
+        <video id="video-qr" playsinline muted hidden aria-label="Vista de la cámara para escanear el QR"></video>
+        <div id="estado-camara" class="estado-camara" role="status" aria-live="polite"></div>
+    </div>
+
     <div class="card">
-        <form method="get" action="{% url 'verificar_documento' %}">
+        <form method="get" id="form-verificar" action="{% url 'verificar_documento' %}">
             <label for="codigo"><strong>Verificar otro documento</strong></label><br>
             <input type="text" id="codigo" name="codigo" placeholder="Código, ej. K7QM-3XWP-9RTD" autocomplete="off">
             <button type="submit">Verificar</button>
         </form>
     </div>
 </div>
+<script>
+(() => {
+    const iniciar = document.getElementById('iniciar-camara');
+    const detener = document.getElementById('detener-camara');
+    const video = document.getElementById('video-qr');
+    const estado = document.getElementById('estado-camara');
+    const formulario = document.getElementById('form-verificar');
+    let stream = null;
+    let frame = null;
+    let escaneando = false;
+
+    function cerrarCamara() {
+        escaneando = false;
+        if (frame !== null) cancelAnimationFrame(frame);
+        frame = null;
+        if (stream) stream.getTracks().forEach(track => track.stop());
+        stream = null;
+        video.srcObject = null;
+        video.hidden = true;
+        iniciar.hidden = false;
+        detener.hidden = true;
+    }
+
+    function obtenerCodigo(valor) {
+        let codigo = valor.trim();
+        if (/^https?:\/\//i.test(codigo) || codigo.startsWith('/')) {
+            try {
+                const url = new URL(codigo, window.location.origin);
+                const coincidencia = url.pathname.match(/\/verificar\/([^/]+)\/?$/i);
+                if (!coincidencia) return null;
+                codigo = decodeURIComponent(coincidencia[1]);
+            } catch (_) {
+                return null;
+            }
+        }
+        const compacto = codigo.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (!/^[A-Z0-9]{12}$/.test(compacto)) return null;
+        return compacto.slice(0, 4) + '-' + compacto.slice(4, 8) + '-' + compacto.slice(8);
+    }
+
+    async function leerQr(detector) {
+        if (!escaneando) return;
+        try {
+            const codigos = await detector.detect(video);
+            if (!escaneando) return;
+            if (codigos.length) {
+                const codigo = obtenerCodigo(codigos[0].rawValue || '');
+                if (codigo) {
+                    cerrarCamara();
+                    window.location.assign(formulario.action + encodeURIComponent(codigo) + '/');
+                    return;
+                }
+                estado.textContent = 'El QR no contiene un código de verificación de este sistema.';
+            }
+        } catch (error) {
+            cerrarCamara();
+            estado.textContent = 'No se pudo leer el QR. Verifique la cámara e intente nuevamente.';
+            return;
+        }
+        frame = requestAnimationFrame(() => leerQr(detector));
+    }
+
+    iniciar.addEventListener('click', async () => {
+        if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            estado.textContent = 'La cámara requiere HTTPS y permisos del navegador. También puede ingresar el código manualmente.';
+            return;
+        }
+        if (!('BarcodeDetector' in window)) {
+            estado.textContent = 'Este navegador no admite lectura QR por cámara. Pruebe con Chrome actualizado o ingrese el código manualmente.';
+            return;
+        }
+        try {
+            const detector = new BarcodeDetector({formats: ['qr_code']});
+            stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}}, audio: false});
+            video.srcObject = stream;
+            video.hidden = false;
+            await video.play();
+            escaneando = true;
+            iniciar.hidden = true;
+            detener.hidden = false;
+            estado.textContent = 'Apunte la cámara al código QR del documento.';
+            leerQr(detector);
+        } catch (error) {
+            cerrarCamara();
+            estado.textContent = error.name === 'NotAllowedError'
+                ? 'Se denegó el permiso de cámara. Habilítelo en el navegador e intente nuevamente.'
+                : 'No se pudo iniciar la cámara. Verifique que esté disponible e intente nuevamente.';
+        }
+    });
+
+    detener.addEventListener('click', () => {
+        cerrarCamara();
+        estado.textContent = 'Cámara detenida.';
+    });
+    window.addEventListener('pagehide', cerrarCamara);
+})();
+</script>
 </body>
 </html>

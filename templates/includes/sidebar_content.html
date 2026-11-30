@@ -2,7 +2,7 @@
 <div class="app-sidebar-inner">
 
     <div class="sidebar-brand">
-        <span class="brand-mark"></span>
+        <img class="brand-logo" src="{% static 'image/logouteppi.jpg' %}" alt="Logo UTEPPI">
         <span class="brand-text">UTEPPI</span>
     </div>
 
@@ -41,34 +41,6 @@
                href="{% url 'mis_solicitudes' %}">
                 <img class="sidebar-icon-image" src="{% static 'image/documentos.png' %}" alt="" aria-hidden="true">
                 <span class="sidebar-label">Solicitudes</span>
-            </a>
-        </li>
-
-        {% elif user.es_administrador %}
-
-        <li class="nav-item">
-            <a class="sidebar-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}">
-                <img class="sidebar-icon-image" src="{% static 'image/dashboard.png' %}" alt="" aria-hidden="true"><span class="sidebar-label">Dashboard</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="sidebar-link {% if '/catalogos/' in request.path %}active{% endif %}" href="{% url 'grado_list' %}">
-                <img class="sidebar-icon-image" src="{% static 'image/catalogos.png' %}" alt="" aria-hidden="true"><span class="sidebar-label">Catálogos</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="sidebar-link {% if request.path == '/personal/' or request.resolver_match.url_name == 'personal_detail' %}active{% endif %}" href="{% url 'personal_list' %}">
-                <img class="sidebar-icon-image" src="{% static 'image/personal.png' %}" alt="" aria-hidden="true"><span class="sidebar-label">Personal</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="sidebar-link {% if 'destinos' in request.path or 'antecedentes' in request.path or 'asignar-roles' in request.path or 'toggle-usuario' in request.path %}active{% endif %}" href="{% url 'destino_list' %}">
-                <img class="sidebar-icon-image" src="{% static 'image/gestion-de-personal.png' %}" alt="" aria-hidden="true"><span class="sidebar-label">Gestión de Personal</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="sidebar-link {% if '/reportes/' in request.path or '/personal/reporte/' in request.path %}active{% endif %}" href="{% url 'reportes:reporte_personal' %}">
-                <img class="sidebar-icon-image" src="{% static 'image/reporte.png' %}" alt="" aria-hidden="true"><span class="sidebar-label">Reportes</span>
             </a>
         </li>
 
@@ -119,6 +91,30 @@
                 <span class="sidebar-label">Reportes</span>
             </a>
         </li>
+
+        {% if user.es_administrador %}
+        <li class="nav-item">
+            <a class="sidebar-link {% if 'asignar-roles' in request.path or 'toggle-usuario' in request.path %}active{% endif %}"
+               href="{% url 'asignar_rol_list' %}">
+                <img class="sidebar-icon-image" src="{% static 'image/configuraciones.png' %}" alt="" aria-hidden="true">
+                <span class="sidebar-label">Asignar Roles</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="sidebar-link {% if 'autoregistro' in request.path %}active{% endif %}"
+               href="{% url 'autoregistro:lista_temporales' %}">
+                <img class="sidebar-icon-image" src="{% static 'image/personal.png' %}" alt="" aria-hidden="true">
+                <span class="sidebar-label">Autoregistro</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="sidebar-link {% if 'bitacora' in request.path %}active{% endif %}"
+               href="{% url 'reportes:bitacora' %}">
+                <img class="sidebar-icon-image" src="{% static 'image/reporte.png' %}" alt="" aria-hidden="true">
+                <span class="sidebar-label">Bitácora</span>
+            </a>
+        </li>
+        {% endif %}
 
         {% endif %}
     </ul>

@@ -75,22 +75,26 @@
                             </td>
                             <td>
                                 {% if persona.usuario_relacionado %}
-                                    <div class="form-check form-switch mb-0">
-                                        <input class="form-check-input toggle-usuario"
-                                            type="checkbox"
-                                            {% if persona.usuario_relacionado.activo %}checked{% endif %}
-                                            data-user-id="{{ persona.usuario_relacionado.id }}"
-                                            data-username="{{ persona.usuario_relacionado.username }}"
-                                            {% if persona.usuario_relacionado.id == user.id %}disabled{% endif %}
-                                            title="{% if persona.usuario_relacionado.activo %}Desactivar usuario (no podrá iniciar sesión){% else %}Activar usuario (permitir acceso){% endif %}">
-                                        <label class="form-check-label">
-                                            {% if persona.usuario_relacionado.activo %}
-                                                <span class="badge bg-success">Activo</span>
-                                            {% else %}
-                                                <span class="badge bg-danger">Inactivo</span>
-                                            {% endif %}
-                                        </label>
-                                    </div>
+                                    {% if persona.usuario_relacionado.rol == 'admin' %}
+                                        <span class="badge bg-success">Activo</span>
+                                    {% else %}
+                                        <div class="form-check form-switch mb-0">
+                                            <input class="form-check-input toggle-usuario"
+                                                type="checkbox"
+                                                {% if persona.usuario_relacionado.activo %}checked{% endif %}
+                                                data-user-id="{{ persona.usuario_relacionado.id }}"
+                                                data-username="{{ persona.usuario_relacionado.username }}"
+                                                {% if persona.usuario_relacionado.id == user.id %}disabled{% endif %}
+                                                title="{% if persona.usuario_relacionado.activo %}Desactivar usuario (no podrá iniciar sesión){% else %}Activar usuario (permitir acceso){% endif %}">
+                                            <label class="form-check-label">
+                                                {% if persona.usuario_relacionado.activo %}
+                                                    <span class="badge bg-success">Activo</span>
+                                                {% else %}
+                                                    <span class="badge bg-danger">Inactivo</span>
+                                                {% endif %}
+                                            </label>
+                                        </div>
+                                    {% endif %}
                                     {% if persona.usuario_relacionado.id == user.id %}
                                         <small class="text-muted">(Tú mismo)</small>
                                     {% endif %}

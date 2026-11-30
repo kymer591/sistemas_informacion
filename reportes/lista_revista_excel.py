@@ -361,7 +361,7 @@ C_FDEST = ('FECHA DESTINO', 'fecha_destino', 12, 'center')
 C_DANT = ('DESTINO ANTERIOR', 'destino_anterior', 16, 'center')
 C_CEL = ('NUMERO DE CELULAR', 'celular', 13, 'center')
 C_MAIL = ('CORREO ELECTRONICO', 'correo', 28, 'center')
-C_PROF = ('OTRA PROFESION LICENCIATURA / TECNICO', 'otra_profesion', 22, 'center')
+C_PROF = ('PROFESIONES', 'otra_profesion', 22, 'center')
 
 COLS_07 = [C_GRADO, C_PAT, C_MAT, C_N1, C_N2, C_CI, C_EXP, C_DIR, C_SEXO, C_CARGO, C_UDEST,
            C_FDEST, C_DANT, C_CEL, C_MAIL, C_PROF]

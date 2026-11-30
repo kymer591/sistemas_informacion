@@ -31,11 +31,13 @@
                         <div class="mb-3" id="password-field">
                             <label for="id_password" class="form-label">{% if tiene_usuario %}Nueva contraseña{% else %}Contraseña temporal{% endif %}</label>
                             <div class="input-group">
-                                <input type="password" name="password" class="form-control" id="id_password" autocomplete="new-password" {% if not tiene_usuario %}required{% endif %}>
+                                {{ form.password }}
+                                <button class="btn btn-outline-secondary" type="button" id="generar-password">Generar contraseña segura</button>
                                 <button class="btn btn-outline-secondary" type="button" id="toggle-password" aria-label="Mostrar contraseña" aria-pressed="false">Mostrar</button>
                             </div>
                             {% if form.password.errors %}<div class="invalid-feedback d-block">{{ form.password.errors|join:', ' }}</div>{% endif %}
-                            {% if not tiene_usuario %}<div class="form-text">Debe tener al menos 12 caracteres.</div>{% endif %}
+                            {% if not tiene_usuario %}<div class="form-text">Debe tener al menos 12 caracteres. Anótala y entrégala al usuario.</div>{% endif %}
+                            <div id="password-generation-error" class="invalid-feedback d-none" role="alert">No fue posible generar la contraseña segura en este navegador.</div>
                         </div>
                         {{ form.rol|as_crispy_field }}
                         {{ form.activo|as_crispy_field }}
@@ -62,6 +64,45 @@ document.addEventListener('DOMContentLoaded', function () {
     const password = document.getElementById('id_password');
     const changeSwitch = document.getElementById('id_cambiar_password');
     const passwordField = document.getElementById('password-field');
+    const generateButton = document.getElementById('generar-password');
+    const generationError = document.getElementById('password-generation-error');
+    if (generateButton && password) {
+        generateButton.addEventListener('click', function () {
+            if (!window.crypto || !window.crypto.getRandomValues) {
+                generationError.classList.remove('d-none');
+                return;
+            }
+
+            const lowercase = 'abcdefghijkmnopqrstuvwxyz';
+            const uppercase = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+            const digits = '23456789';
+            const symbols = '!@#$%&*+-=?';
+            const chars = lowercase + uppercase + digits + symbols;
+            const randomIndex = function (length) {
+                const limit = 256 - (256 % length);
+                const value = new Uint8Array(1);
+                do {
+                    window.crypto.getRandomValues(value);
+                } while (value[0] >= limit);
+                return value[0] % length;
+            };
+            const generated = [
+                lowercase[randomIndex(lowercase.length)],
+                uppercase[randomIndex(uppercase.length)],
+                digits[randomIndex(digits.length)],
+                symbols[randomIndex(symbols.length)]
+            ];
+            while (generated.length < 20) {
+                generated.push(chars[randomIndex(chars.length)]);
+            }
+            for (let index = generated.length - 1; index > 0; index--) {
+                const other = randomIndex(index + 1);
+                [generated[index], generated[other]] = [generated[other], generated[index]];
+            }
+            password.value = generated.join('');
+            generationError.classList.add('d-none');
+        });
+    }
     if (toggle && password) {
         toggle.addEventListener('click', function () {
             const show = password.type === 'password';
@@ -75,6 +116,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const sync = function () {
             passwordField.hidden = !changeSwitch.checked;
             password.disabled = !changeSwitch.checked;
+            if (generateButton) generateButton.disabled = !changeSwitch.checked;
             password.required = changeSwitch.checked;
             if (!changeSwitch.checked) password.value = '';
         };

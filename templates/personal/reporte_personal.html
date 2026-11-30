@@ -111,7 +111,7 @@
                             <th>CARGO ACTUAL</th>
                             <th>UNIDAD DESTINO</th>
                             <th>CELULAR</th>
-                            <th>OTRA PROFESIÓN</th>
+                            <th>PROFESIONES</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -133,7 +133,7 @@
                                 {% endif %}{% endfor %}
                             </td>
                             <td>{{ p.telefono_personal|default:"—" }}</td>
-                            <td>{{ p.otra_profesion|default:"—" }}</td>
+                            <td>{{ p.profesiones_texto|default:"—" }}</td>
                         </tr>
                         {% endwith %}
                         {% empty %}

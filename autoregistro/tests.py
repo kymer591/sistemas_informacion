@@ -20,7 +20,7 @@ class AltaTemporalDesdeCItests(TestCase):
         )
         cls.grado = Grado.objects.create(nombre='Sargento', abreviatura='Sgto.', orden=1)
         cls.unidad = Unidad.objects.create(codigo='U-TEMP', nombre='Unidad Temporal')
-        cls.estado = TipoEstado.objects.create(nombre='Activo')
+        cls.estado, _ = TipoEstado.objects.get_or_create(nombre='Activo')
 
     def test_crea_acceso_solo_con_ci_y_password_y_permite_completar_perfil(self):
         self.client.force_login(self.oficial)
@@ -114,6 +114,51 @@ class AltaTemporalDesdeCItests(TestCase):
         self.assertTrue(response.context['form'].errors['password'])
         self.assertContains(response, 'id="toggle-password"')
         self.assertFalse(Usuario.objects.filter(username='12345678').exists())
+
+    def test_usuario_temporal_sin_registro_puede_iniciar_el_autoregistro(self):
+        usuario = Usuario.objects.create_user(
+            username='temporal_sin_registro',
+            password='Temporal-Seguro-2026!',
+            rol='temporal',
+        )
+        respuesta_login = self.client.post(reverse('login'), {
+            'username': usuario.username,
+            'password': 'Temporal-Seguro-2026!',
+        })
+        self.assertRedirects(
+            respuesta_login,
+            reverse('autoregistro:completar_registro'),
+            fetch_redirect_response=False,
+        )
+
+        respuesta = self.client.get(reverse('autoregistro:completar_registro'))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(RegistroTemporal.objects.filter(usuario=usuario).exists())
+
+    def test_temporal_sin_estado_activo_cierra_sesion_y_muestra_error_en_login(self):
+        TipoEstado.objects.filter(nombre='Activo').delete()
+        usuario = Usuario.objects.create_user(
+            username='temporal_sin_estado',
+            password='Temporal-Seguro-2026!',
+            rol='temporal',
+        )
+
+        respuesta = self.client.post(reverse('login'), {
+            'username': usuario.username,
+            'password': 'Temporal-Seguro-2026!',
+        }, follow=True)
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            respuesta.redirect_chain,
+            [
+                (reverse('autoregistro:completar_registro'), 302),
+                (reverse('login'), 302),
+            ],
+        )
+        self.assertContains(respuesta, 'No existe el estado Activo en el catálogo')
+        self.assertFalse(self.client.session.get('_auth_user_id'))
 
     def test_permite_cambiar_password_temporal_y_mostrarla_una_vez(self):
         self.client.force_login(self.oficial)

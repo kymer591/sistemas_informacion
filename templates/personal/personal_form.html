@@ -12,7 +12,7 @@
                     {% if object %}Editar Personal{% else %}Agregar Personal{% endif %}
                 </div>
                 <div class="panel-body">
-                    <form method="post">
+                    <form method="post" enctype="multipart/form-data">
                         {% csrf_token %}
 
                         <div class="panel-card mb-3">
@@ -113,11 +113,43 @@
                         <div class="panel-card mb-3">
                             <div class="panel-header">Información Adicional</div>
                             <div class="panel-body">
-                                <div class="row">
-                                    <div class="col-md-6">
-                                        {{ form.otra_profesion|as_crispy_field }}
+                                <p class="text-muted">Cada profesión necesita su propio PDF. Para quitar una profesión, borra su nombre y guarda; su documento asociado también se eliminará.</p>
+                                {{ profesiones_formset.non_form_errors }}
+                                {{ profesiones_formset.management_form }}
+                                <div id="profesiones-formset">
+                                    {% for profesion_form in profesiones_formset %}
+                                    <div class="row align-items-end profesion-row mb-3">
+                                        {{ profesion_form.id }}
+                                        <div class="col-md-5">
+                                            {{ profesion_form.nombre|as_crispy_field }}
+                                        </div>
+                                        <div class="col-md-5">
+                                            {{ profesion_form.respaldo_documento|as_crispy_field }}
+                                        </div>
+                                        <div class="col-md-2">
+                                            {% if persona and profesion_form.instance.respaldo_documento %}
+                                            <a href="{% url 'descargar_respaldo_profesiones' persona.pk profesion_form.instance.pk %}" class="btn btn-outline-secondary btn-sm mb-3">
+                                                Ver PDF
+                                            </a>
+                                            {% endif %}
+                                        </div>
                                     </div>
+                                    {% endfor %}
                                 </div>
+                                <template id="profesion-empty-form">
+                                    <div class="row align-items-end profesion-row mb-3">
+                                        {{ profesiones_formset.empty_form.id }}
+                                        <div class="col-md-5">
+                                            {{ profesiones_formset.empty_form.nombre|as_crispy_field }}
+                                        </div>
+                                        <div class="col-md-5">
+                                            {{ profesiones_formset.empty_form.respaldo_documento|as_crispy_field }}
+                                        </div>
+                                    </div>
+                                </template>
+                                <button type="button" class="btn btn-outline-primary btn-sm mb-3" id="agregar-profesion">
+                                    Agregar profesión
+                                </button>
                             </div>
                         </div>
 
@@ -136,4 +168,15 @@
         </div>
     </div>
 </div>
+<script>
+    const agregarProfesion = document.getElementById('agregar-profesion');
+    agregarProfesion.addEventListener('click', () => {
+        const totalForms = document.getElementById('id_profesiones-TOTAL_FORMS');
+        const index = Number(totalForms.value);
+        const html = document.getElementById('profesion-empty-form').innerHTML
+            .replace(/__prefix__/g, index);
+        document.getElementById('profesiones-formset').insertAdjacentHTML('beforeend', html);
+        totalForms.value = index + 1;
+    });
+</script>
 {% endblock %}

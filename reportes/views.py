@@ -1,8 +1,16 @@
+import glob
 import io
+import logging
+import os
+import shutil
+import subprocess
+import tempfile
 from datetime import date
 from .lista_revista import generar_lista_revista
 
 from .utils import registrar_log
+from django.conf import settings
+from django.db import connections
 from django.db.models import Count, Q
 from core.mixins import AdminRequiredMixin
 from .models import BitacoraLog
@@ -13,7 +21,9 @@ from django.contrib import messages
 
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
 from django.views.generic import ListView
 
 from openpyxl import Workbook
@@ -31,6 +41,205 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
 from reportlab.lib.enums import TA_CENTER, TA_LEFT
+
+
+logger = logging.getLogger(__name__)
+
+
+class TemporaryBackupFileResponse(FileResponse):
+    def __init__(self, path, *args, **kwargs):
+        self.temporary_path = path
+        super().__init__(open(path, 'rb'), *args, **kwargs)
+
+    def close(self):
+        try:
+            super().close()
+        finally:
+            _remove_temporary_backup(self.temporary_path)
+
+
+def _remove_temporary_backup(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        logger.exception('No se pudo eliminar el archivo temporal del respaldo.')
+
+
+def _pg_dump_environment(database_settings):
+    variables = {
+        'HOST': 'PGHOST',
+        'PORT': 'PGPORT',
+        'USER': 'PGUSER',
+        'PASSWORD': 'PGPASSWORD',
+        'NAME': 'PGDATABASE',
+    }
+    option_variables = {
+        'application_name': 'PGAPPNAME',
+        'connect_timeout': 'PGCONNECT_TIMEOUT',
+        'options': 'PGOPTIONS',
+        'passfile': 'PGPASSFILE',
+        'service': 'PGSERVICE',
+        'servicefile': 'PGSERVICEFILE',
+        'sslcert': 'PGSSLCERT',
+        'sslkey': 'PGSSLKEY',
+        'sslmode': 'PGSSLMODE',
+        'sslrootcert': 'PGSSLROOTCERT',
+        'target_session_attrs': 'PGTARGETSESSIONATTRS',
+    }
+    environment = os.environ.copy()
+    for variable in (*variables.values(), *option_variables.values()):
+        environment.pop(variable, None)
+
+    for setting_name, variable in variables.items():
+        value = database_settings.get(setting_name)
+        if value not in (None, ''):
+            environment[variable] = str(value)
+
+    for setting_name, variable in option_variables.items():
+        value = (database_settings.get('OPTIONS') or {}).get(setting_name)
+        if value not in (None, ''):
+            environment[variable] = str(value)
+
+    return environment
+
+
+def _find_pg_dump():
+    configured_path = getattr(settings, 'PG_DUMP_PATH', None) or os.environ.get('PG_DUMP_PATH')
+    if configured_path:
+        return configured_path
+
+    executable = shutil.which('pg_dump')
+    if executable:
+        return executable
+
+    if os.name == 'nt':
+        program_files = os.environ.get('ProgramFiles', r'C:\Program Files')
+        candidates = glob.glob(
+            os.path.join(program_files, 'PostgreSQL', '*', 'bin', 'pg_dump.exe')
+        )
+        if candidates:
+            return max(
+                candidates,
+                key=lambda path: tuple(
+                    int(part) for part in os.path.basename(
+                        os.path.dirname(os.path.dirname(path))
+                    ).split('.')
+                ),
+            )
+    return None
+
+
+@login_required
+@require_POST
+def descargar_backup_base_datos(request):
+    if not (
+        request.user.es_administrador()
+        or request.user.es_oficial_administrativo()
+    ):
+        raise PermissionDenied
+
+    database_settings = connections['default'].settings_dict
+    if database_settings['ENGINE'] != 'django.db.backends.postgresql':
+        messages.error(request, 'Los respaldos descargables están disponibles solo para PostgreSQL.')
+        return redirect('reportes:reporte_personal')
+
+    pg_dump = _find_pg_dump()
+    if not pg_dump:
+        messages.error(
+            request,
+            'No se encontró pg_dump en el servidor. Instale las herramientas cliente de PostgreSQL '
+            'o configure PG_DUMP_PATH.',
+        )
+        return redirect('reportes:reporte_personal')
+
+    temporary_path = None
+    try:
+        file_descriptor, temporary_path = tempfile.mkstemp(
+            prefix='respaldo-db-',
+            suffix='.dump',
+        )
+        os.close(file_descriptor)
+
+        timeout_seconds = getattr(settings, 'PG_DUMP_TIMEOUT_SECONDS', 1800)
+        try:
+            timeout_seconds = int(timeout_seconds)
+        except (TypeError, ValueError):
+            timeout_seconds = 1800
+        if timeout_seconds < 30:
+            timeout_seconds = 30
+
+        result = subprocess.run(
+            [
+                pg_dump,
+                '--no-password',
+                '--format=custom',
+                '--no-owner',
+                '--no-privileges',
+                '--file',
+                temporary_path,
+                '--dbname',
+                str(database_settings['NAME']),
+            ],
+            env=_pg_dump_environment(database_settings),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            timeout=timeout_seconds,
+            check=False,
+        )
+        if result.returncode:
+            pg_dump_error = result.stderr.decode('utf-8', errors='replace').strip()
+            logger.error(
+                'pg_dump terminó con el código %s: %s',
+                result.returncode,
+                pg_dump_error,
+            )
+            messages.error(
+                request,
+                'No se pudo generar el respaldo. Revise el mensaje del servidor '
+                'o los permisos de lectura de la base de datos.',
+            )
+            return redirect('reportes:reporte_personal')
+
+        if os.path.getsize(temporary_path) == 0:
+            logger.error('pg_dump generó un archivo de respaldo vacío.')
+            messages.error(request, 'No se pudo generar el respaldo: el archivo resultó vacío.')
+            return redirect('reportes:reporte_personal')
+
+        filename = f"respaldo_sistema_{timezone.localtime():%Y%m%d_%H%M%S}.dump"
+        registrar_log(
+            request,
+            'OTRO',
+            'reportes',
+            f'Se generó y descargó un respaldo de la base de datos ({filename}).',
+        )
+        response = TemporaryBackupFileResponse(
+            temporary_path,
+            as_attachment=True,
+            filename=filename,
+            content_type='application/octet-stream',
+        )
+        response['Cache-Control'] = 'no-store, private'
+        temporary_path = None
+        return response
+    except subprocess.TimeoutExpired:
+        logger.error(
+            'pg_dump excedió el límite de tiempo configurado de %s segundos.',
+            timeout_seconds,
+        )
+        messages.error(
+            request,
+            f'La generación del respaldo excedió el límite de {timeout_seconds // 60} minutos.',
+        )
+        return redirect('reportes:reporte_personal')
+    except OSError:
+        logger.exception('No se pudo ejecutar pg_dump o gestionar el archivo temporal del respaldo.')
+        messages.error(request, 'Ocurrió un error del servidor al generar el respaldo.')
+        return redirect('reportes:reporte_personal')
+    finally:
+        if temporary_path:
+            _remove_temporary_backup(temporary_path)
 
 
 HEADERS = [
@@ -139,7 +348,7 @@ def _build_workbook(queryset):
                 if destino_anterior else '',
             p.telefono_personal or '',
             p.correo_institucional or '',
-            p.otra_profesion or '',
+            p.profesiones_texto,
         ]
 
         fill = alt_fill if row_idx % 2 == 0 else None
@@ -171,7 +380,7 @@ class ReportePersonalView(OficialAdministrativoRequiredMixin, ListView):
         return PersonalPolicial.objects.select_related(
             'grado', 'unidad', 'estado_actual'
         ).prefetch_related(
-            'destinos__unidad_destino'
+            'destinos__unidad_destino', 'profesiones'
         ).order_by('grado__orden', 'apellido_paterno', 'nombres')
 
     def get_queryset(self):
@@ -247,7 +456,7 @@ def exportar_personal_excel(request):
     qs = PersonalPolicial.objects.select_related(
         'grado', 'unidad', 'estado_actual'
     ).prefetch_related(
-        'destinos__unidad_destino'
+        'destinos__unidad_destino', 'profesiones'
     ).order_by('grado__orden', 'apellido_paterno', 'nombres')
 
     qs = _aplicar_filtros(qs, request.GET)

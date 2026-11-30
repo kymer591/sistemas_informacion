@@ -1,12 +1,15 @@
 from datetime import date
+from tempfile import TemporaryDirectory
 
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from catalogos.models import Grado, TipoEstado, Unidad
 from core.models import Usuario
 from documentos.models import FirmaFirmante
-from .models import PersonalPolicial
+from .forms import PersonalPolicialForm, ProfesionPersonalForm
+from .models import PersonalPolicial, ProfesionPersonal
 
 
 class PersonalAutocompleteTests(TestCase):
@@ -32,6 +35,42 @@ class PersonalAutocompleteTests(TestCase):
             fecha_ingreso=date(2010, 1, 1),
         )
 
+    def setUp(self):
+        media_dir = TemporaryDirectory()
+        self.addCleanup(media_dir.cleanup)
+        settings_override = override_settings(MEDIA_ROOT=media_dir.name)
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+
+    def datos_formulario_personal(self, persona=None):
+        return {
+            'codigo_identificacion': persona.codigo_identificacion if persona else 'COD-2001',
+            'ci': persona.ci if persona else '2001',
+            'expedido': persona.expedido if persona else 'LP',
+            'nombres': persona.nombres if persona else 'Maria',
+            'apellido_paterno': persona.apellido_paterno if persona else 'Rojas',
+            'apellido_materno': persona.apellido_materno if persona else 'Lopez',
+            'fecha_nacimiento': persona.fecha_nacimiento.isoformat() if persona else '1990-01-01',
+            'genero': persona.genero if persona else 'F',
+            'grado': persona.grado_id if persona else self.grado.pk,
+            'unidad': persona.unidad_id if persona else self.unidad.pk,
+            'estado_actual': persona.estado_actual_id if persona else self.estado.pk,
+            'fecha_ingreso': persona.fecha_ingreso.isoformat() if persona else '2010-01-01',
+            'cargo': persona.cargo_id if persona and persona.cargo_id else '',
+            'tipo_carrera': persona.tipo_carrera if persona else 'carrera',
+            'telefono_personal': (persona.telefono_personal or '') if persona else '',
+            'telefono_emergencia': (persona.telefono_emergencia or '') if persona else '',
+            'correo_institucional': (persona.correo_institucional or '') if persona else '',
+            'direccion_domicilio': (persona.direccion_domicilio or '') if persona else '',
+            'activo': 'on' if persona is None or persona.activo else '',
+            'profesiones-TOTAL_FORMS': '2',
+            'profesiones-INITIAL_FORMS': '0',
+            'profesiones-MIN_NUM_FORMS': '0',
+            'profesiones-MAX_NUM_FORMS': '1000',
+            'profesiones-0-nombre': 'Licenciatura en Derecho',
+            'profesiones-1-nombre': 'Técnico en Sistemas',
+        }
+
     def buscar(self, **params):
         return self.client.get(reverse('buscar_personal'), params)
 
@@ -42,6 +81,195 @@ class PersonalAutocompleteTests(TestCase):
                 response = self.buscar(q=consulta)
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual([item['id'] for item in response.json()['results']], [self.persona.pk])
+
+    def test_admin_puede_abrir_el_formulario_de_registro_de_personal(self):
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.get(reverse('personal_create'))
+
+        self.assertEqual(respuesta.status_code, 200)
+
+    def test_personal_no_puede_tener_menos_de_18_anios(self):
+        hoy = date.today()
+        try:
+            fecha_menor = hoy.replace(year=hoy.year - 17)
+        except ValueError:
+            fecha_menor = hoy.replace(year=hoy.year - 17, month=2, day=28)
+
+        datos = self.datos_formulario_personal()
+        datos['fecha_nacimiento'] = fecha_menor.isoformat()
+        formulario = PersonalPolicialForm(data=datos)
+
+        self.assertFalse(formulario.is_valid())
+        self.assertIn('fecha_nacimiento', formulario.errors)
+        self.assertIn('18 años', formulario.errors['fecha_nacimiento'][0])
+
+    def test_personal_puede_tener_exactamente_18_anios(self):
+        hoy = date.today()
+        try:
+            fecha_mayoria = hoy.replace(year=hoy.year - 18)
+        except ValueError:
+            fecha_mayoria = hoy.replace(year=hoy.year - 18, month=2, day=28)
+
+        datos = self.datos_formulario_personal()
+        datos['fecha_nacimiento'] = fecha_mayoria.isoformat()
+        formulario = PersonalPolicialForm(data=datos)
+
+        self.assertTrue(formulario.is_valid(), formulario.errors)
+
+    def test_oficial_puede_abrir_el_formulario_de_edicion_de_personal(self):
+        self.client.force_login(self.oficial)
+
+        respuesta = self.client.get(reverse('personal_update', args=[self.persona.pk]))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Editar Personal')
+        self.assertContains(respuesta, reverse('personal_detail', args=[self.persona.pk]))
+        self.assertNotContains(respuesta, 'profesiones-0-DELETE')
+
+    def test_crea_personal_con_varias_profesiones_y_documento_pdf(self):
+        self.client.force_login(self.admin)
+        datos = self.datos_formulario_personal()
+        datos['profesiones-0-respaldo_documento'] = SimpleUploadedFile(
+            'respaldo.pdf', b'%PDF-1.4\ncontenido de prueba',
+            content_type='application/pdf',
+        )
+        datos['profesiones-1-respaldo_documento'] = SimpleUploadedFile(
+            'respaldo-2.pdf', b'%PDF-1.4\nsegundo respaldo',
+            content_type='application/pdf',
+        )
+
+        respuesta = self.client.post(reverse('personal_create'), datos)
+
+        self.assertRedirects(respuesta, reverse('personal_list'))
+        persona = PersonalPolicial.objects.get(ci='2001')
+        self.assertEqual(
+            list(persona.profesiones.values_list('nombre', flat=True)),
+            ['Licenciatura en Derecho', 'Técnico en Sistemas'],
+        )
+        profesiones = list(persona.profesiones.all())
+        self.assertTrue(profesiones[0].respaldo_documento.name.endswith('.pdf'))
+        self.assertTrue(profesiones[1].respaldo_documento.name.endswith('.pdf'))
+        self.assertEqual(persona.otra_profesion, 'Licenciatura en Derecho')
+        descarga = self.client.get(
+            reverse(
+                'descargar_respaldo_profesiones',
+                args=[persona.pk, profesiones[0].pk],
+            )
+        )
+        self.assertEqual(descarga['Content-Type'], 'application/pdf')
+        self.assertTrue(b''.join(descarga.streaming_content).startswith(b'%PDF-1.4'))
+
+    def test_edita_profesiones_y_reemplaza_el_pdf(self):
+        self.client.force_login(self.oficial)
+        datos = self.datos_formulario_personal(self.persona)
+        datos['profesiones-0-respaldo_documento'] = SimpleUploadedFile(
+            'respaldo.pdf', b'%PDF-1.7\ncontenido de prueba',
+            content_type='application/pdf',
+        )
+        datos['profesiones-1-respaldo_documento'] = SimpleUploadedFile(
+            'respaldo-2.pdf', b'%PDF-1.7\nsegundo respaldo',
+            content_type='application/pdf',
+        )
+
+        respuesta = self.client.post(
+            reverse('personal_update', args=[self.persona.pk]),
+            datos,
+        )
+
+        self.assertRedirects(respuesta, reverse('personal_list'))
+        self.persona.refresh_from_db()
+        self.assertEqual(self.persona.profesiones.count(), 2)
+        self.assertTrue(all(
+            profesion.respaldo_documento.name.endswith('.pdf')
+            for profesion in self.persona.profesiones.all()
+        ))
+
+    def test_edicion_conserva_el_pdf_existente_si_no_se_reemplaza(self):
+        profesion = ProfesionPersonal.objects.create(
+            personal=self.persona,
+            nombre='Licenciatura en Derecho',
+        )
+        profesion.respaldo_documento.save(
+            'respaldo_existente.pdf',
+            SimpleUploadedFile('respaldo_existente.pdf', b'%PDF-1.4\nrespaldo'),
+        )
+        nombre_archivo = profesion.respaldo_documento.name
+        self.client.force_login(self.oficial)
+        datos = self.datos_formulario_personal(self.persona)
+        datos['profesiones-TOTAL_FORMS'] = '1'
+        datos['profesiones-INITIAL_FORMS'] = '1'
+        datos['profesiones-0-id'] = str(profesion.pk)
+        datos['profesiones-0-nombre'] = profesion.nombre
+        datos.pop('profesiones-1-nombre')
+
+        respuesta = self.client.post(
+            reverse('personal_update', args=[self.persona.pk]),
+            datos,
+        )
+
+        self.assertRedirects(respuesta, reverse('personal_list'))
+        profesion.refresh_from_db()
+        self.assertEqual(profesion.respaldo_documento.name, nombre_archivo)
+
+    def test_cada_profesion_requiere_un_pdf_valido(self):
+        formulario_sin_archivo = ProfesionPersonalForm(
+            data={'nombre': 'Licenciatura en Derecho'},
+        )
+        self.assertFalse(formulario_sin_archivo.is_valid())
+        self.assertIn('respaldo_documento', formulario_sin_archivo.errors)
+
+        formulario_archivo_invalido = ProfesionPersonalForm(
+            data={'nombre': 'Licenciatura en Derecho'},
+            files={
+                'respaldo_documento': SimpleUploadedFile(
+                    'respaldo.pdf', b'no es un PDF',
+                    content_type='application/pdf',
+                ),
+            },
+        )
+        self.assertFalse(formulario_archivo_invalido.is_valid())
+        self.assertIn('respaldo_documento', formulario_archivo_invalido.errors)
+
+        formulario_extension_invalida = ProfesionPersonalForm(
+            data={'nombre': 'Licenciatura en Derecho'},
+            files={
+                'respaldo_documento': SimpleUploadedFile(
+                    'respaldo.txt', b'%PDF-1.4\ncontenido',
+                    content_type='application/pdf',
+                ),
+            },
+        )
+        self.assertFalse(formulario_extension_invalida.is_valid())
+        self.assertIn('respaldo_documento', formulario_extension_invalida.errors)
+
+    def test_borrar_el_nombre_de_profesion_elimina_el_registro_y_su_pdf(self):
+        profesion = ProfesionPersonal.objects.create(
+            personal=self.persona,
+            nombre='Licenciatura en Derecho',
+        )
+        profesion.respaldo_documento.save(
+            'respaldo.pdf',
+            SimpleUploadedFile('respaldo.pdf', b'%PDF-1.4\nrespaldo'),
+        )
+        nombre_archivo = profesion.respaldo_documento.name
+        datos = self.datos_formulario_personal(self.persona)
+        datos['profesiones-TOTAL_FORMS'] = '1'
+        datos['profesiones-INITIAL_FORMS'] = '1'
+        datos['profesiones-0-id'] = str(profesion.pk)
+        datos['profesiones-0-nombre'] = ''
+        datos.pop('profesiones-1-nombre')
+        self.client.force_login(self.oficial)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            respuesta = self.client.post(
+                reverse('personal_update', args=[self.persona.pk]),
+                datos,
+            )
+
+        self.assertRedirects(respuesta, reverse('personal_list'))
+        self.assertFalse(ProfesionPersonal.objects.filter(pk=profesion.pk).exists())
+        self.assertFalse(profesion.respaldo_documento.storage.exists(nombre_archivo))
 
     def test_busqueda_corta_y_usuario_sin_permiso(self):
         self.client.force_login(self.admin)
