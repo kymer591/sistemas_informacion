@@ -12,6 +12,29 @@ from .forms import PersonalPolicialForm, ProfesionPersonalForm
 from .models import PersonalPolicial, ProfesionPersonal
 
 
+class PersonalPolicialAdminTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.administrador = Usuario.objects.create_superuser(
+            username='admin_personal_test',
+            email='admin-personal@example.test',
+            password='test-admin-password',
+        )
+
+    def test_admin_muestra_acceso_para_agregar_personal(self):
+        self.client.force_login(self.administrador)
+
+        respuesta = self.client.get(reverse('admin:index'))
+        self.assertContains(
+            respuesta,
+            reverse('admin:personal_personalpolicial_add'),
+        )
+
+        formulario = self.client.get(reverse('admin:personal_personalpolicial_add'))
+        self.assertEqual(formulario.status_code, 200)
+        self.assertContains(formulario, 'name="profesiones-0-nombre"')
+
+
 class PersonalAutocompleteTests(TestCase):
     @classmethod
     def setUpTestData(cls):
