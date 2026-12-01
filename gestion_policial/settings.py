@@ -1,6 +1,7 @@
 from pathlib import Path
 import os
 from django.core.exceptions import ImproperlyConfigured
+from decouple import config as env_config
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -93,7 +94,7 @@ TEMPLATES = [
 WSGI_APPLICATION = 'gestion_policial.wsgi.application'
 
 # ── Base de datos ─────────────────────────────────────────────────
-DATABASE_URL = os.environ.get('DATABASE_URL')
+DATABASE_URL = os.environ.get('DATABASE_URL') or env_config('DATABASE_URL', default=None)
 
 if not DEBUG and not DATABASE_URL:
     raise ImproperlyConfigured('Define DATABASE_URL en el entorno de producción.')
