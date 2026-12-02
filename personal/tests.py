@@ -9,7 +9,7 @@ from catalogos.models import Grado, TipoEstado, Unidad
 from core.models import Usuario
 from documentos.models import FirmaFirmante
 from .forms import PersonalPolicialForm, ProfesionPersonalForm
-from .models import PersonalPolicial, ProfesionPersonal
+from .models import DestinoPolicial, PersonalPolicial, ProfesionPersonal
 
 
 class PersonalPolicialAdminTests(TestCase):
@@ -115,6 +115,55 @@ class PersonalAutocompleteTests(TestCase):
         respuesta = self.client.get(reverse('personal_create'))
 
         self.assertEqual(respuesta.status_code, 200)
+
+    def test_listado_de_unidad_incluye_personal_registrado_con_unidad_actual(self):
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.get(
+            reverse('destino_unidad_personal_list', args=[self.unidad.pk])
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertCountEqual(
+            [destino.personal_id for destino in respuesta.context['destinos']],
+            [self.persona.pk, self.otra_persona.pk],
+        )
+
+        listado_unidades = self.client.get(reverse('destino_list'))
+        unidad_listada = next(
+            unidad for unidad in listado_unidades.context['unidades']
+            if unidad.pk == self.unidad.pk
+        )
+        self.assertEqual(unidad_listada.personal_activo_count, 2)
+
+    def test_destino_vigente_en_otra_unidad_reemplaza_la_asignacion_directa(self):
+        unidad_destino = Unidad.objects.create(codigo='U-2', nombre='Unidad Dos')
+        DestinoPolicial.objects.create(
+            personal=self.persona,
+            tipo_destino='asignacion',
+            unidad_destino=unidad_destino,
+            lugar_destino=unidad_destino.nombre,
+            fecha_inicio=date.today(),
+            activo=True,
+            descripcion='Asignación de prueba.',
+        )
+        self.client.force_login(self.admin)
+
+        respuesta_unidad_base = self.client.get(
+            reverse('destino_unidad_personal_list', args=[self.unidad.pk])
+        )
+        respuesta_unidad_destino = self.client.get(
+            reverse('destino_unidad_personal_list', args=[unidad_destino.pk])
+        )
+
+        ids_base = [
+            destino.personal_id for destino in respuesta_unidad_base.context['destinos']
+        ]
+        ids_destino = [
+            destino.personal_id for destino in respuesta_unidad_destino.context['destinos']
+        ]
+        self.assertEqual(ids_base, [self.otra_persona.pk])
+        self.assertEqual(ids_destino, [self.persona.pk])
 
     def test_personal_no_puede_tener_menos_de_18_anios(self):
         hoy = date.today()

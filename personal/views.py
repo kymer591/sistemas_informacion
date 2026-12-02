@@ -12,7 +12,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.urls import reverse, reverse_lazy
 from django.views.generic import ListView, CreateView, UpdateView, DeleteView, DetailView
 from django.utils import timezone
-from django.db.models import BooleanField, Case, Count, Max, Q, Value, When
+from django.db.models import BooleanField, Case, Count, Exists, Max, OuterRef, Q, Value, When
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect
 from .models import PersonalPolicial, PermisoLicencia, SancionAplicada, FelicitacionAplicada, KardexDigital, DestinoPolicial, BajaPersonal, Fallecimiento
@@ -47,6 +47,15 @@ from core.mixins import (
 )
 
 from reportes.utils import BitacoraMixin, registrar_log
+
+
+def _destino_vigente_por_personal():
+    return DestinoPolicial.objects.filter(
+        personal_id=OuterRef('pk'),
+        activo=True,
+    ).filter(
+        Q(fecha_fin__isnull=True) | Q(fecha_fin__gte=timezone.localdate())
+    )
 
 
 class AutocompletePersonalMixin:
@@ -568,6 +577,20 @@ class DestinoListView(UsuarioAutorizadoRequiredMixin, ListView):
         ).exclude(
             es_temporal=True, fecha_fin__lt=timezone.localdate(),
         ).count()
+        personal_sin_destino_vigente = (
+            PersonalPolicial.objects.filter(activo=True)
+            .annotate(tiene_destino_vigente=Exists(_destino_vigente_por_personal()))
+            .filter(tiene_destino_vigente=False)
+            .values('unidad_id')
+            .annotate(total=Count('pk'))
+        )
+        asignaciones_directas = {
+            fila['unidad_id']: fila['total']
+            for fila in personal_sin_destino_vigente
+        }
+        for unidad in context['unidades']:
+            unidad.personal_activo_count += asignaciones_directas.get(unidad.pk, 0)
+
         destinos_lugar = DestinoPolicial.objects.filter(
             unidad_destino__isnull=True,
             tipo_destino__in={
@@ -636,13 +659,42 @@ class DestinoUnidadPersonalListView(UsuarioAutorizadoRequiredMixin, ListView):
         return form
 
     def get_queryset(self):
-        return DestinoPolicial.objects.filter(
+        self.unidad = get_object_or_404(Unidad, pk=self.kwargs['unidad_id'])
+        destinos = list(DestinoPolicial.objects.filter(
             unidad_destino_id=self.kwargs['unidad_id'],
             activo=True,
         ).filter(
             Q(fecha_fin__isnull=True) | Q(fecha_fin__gte=timezone.localdate())
         ).select_related('personal', 'personal__grado', 'personal__unidad', 'unidad_destino').order_by(
             'personal__apellido_paterno', 'personal__apellido_materno', 'personal__nombres'
+        ))
+
+        personal_sin_destino_vigente = (
+            PersonalPolicial.objects.filter(unidad_id=self.unidad.pk, activo=True)
+            .annotate(tiene_destino_vigente=Exists(_destino_vigente_por_personal()))
+            .filter(tiene_destino_vigente=False)
+            .select_related('grado', 'unidad')
+        )
+        destinos.extend(
+            DestinoPolicial(
+                personal=persona,
+                tipo_destino='asignacion',
+                unidad_destino=self.unidad,
+                lugar_destino=self.unidad.nombre,
+                fecha_inicio=persona.fecha_ingreso,
+                fecha_fin=None,
+                activo=True,
+                descripcion='Asignación según la unidad actual registrada para el personal.',
+            )
+            for persona in personal_sin_destino_vigente
+        )
+        return sorted(
+            destinos,
+            key=lambda destino: (
+                destino.personal.apellido_paterno.casefold(),
+                (destino.personal.apellido_materno or '').casefold(),
+                destino.personal.nombres.casefold(),
+            ),
         )
 
     def get_context_data(self, **kwargs):
