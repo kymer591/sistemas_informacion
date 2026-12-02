@@ -12,7 +12,7 @@
                 Mostrando {{ page_obj.paginator.count }} de {{ total_general }} registros
             </div>
         </div>
-        {% if user.puede_crear and not user.es_administrador %}
+        {% if user.puede_crear %}
         <a href="{% url 'personal_create' %}" class="btn btn-primary btn-sm">Agregar Personal</a>
         {% endif %}
     </div>

@@ -108,6 +108,10 @@ class PersonalAutocompleteTests(TestCase):
     def test_admin_puede_abrir_el_formulario_de_registro_de_personal(self):
         self.client.force_login(self.admin)
 
+        listado = self.client.get(reverse('personal_list'))
+        self.assertContains(listado, reverse('personal_create'))
+        self.assertContains(listado, 'Agregar Personal')
+
         respuesta = self.client.get(reverse('personal_create'))
 
         self.assertEqual(respuesta.status_code, 200)
