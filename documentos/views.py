@@ -41,9 +41,26 @@ def _puede_emitir(user):
     return user.is_authenticated and user.puede_crear()
 
 
+def _puede_guardar(user, doc):
+    return (
+        user.is_authenticated
+        and user.es_usuario_autorizado()
+        and user.personal_id is not None
+        and doc.personal_id == user.personal_id
+    )
+
+
+def _puede_firmar(user, doc):
+    return (
+        user.is_authenticated
+        and not user.es_usuario_autorizado()
+        and doc.puede_firmar(user)
+    )
+
+
 def _puede_ver(user, doc):
-    """Quien emite/imprime, o el firmante al que este documento le espera la firma."""
-    return _puede_emitir(user) or doc.puede_firmar(user)
+    """Emisores, dueño del documento autorizado o firmante designado."""
+    return _puede_emitir(user) or _puede_guardar(user, doc) or _puede_firmar(user, doc)
 
 
 def _denegar(request):
@@ -166,7 +183,7 @@ def vista_documento(request, pk):
     if not _puede_ver(request.user, doc):
         return HttpResponse(status=403)
     return render(request, 'documentos/_vista_modal.html', {
-        'doc': doc, 'integro': doc.es_integro(), 'puede_firmar': doc.puede_firmar(request.user)})
+        'doc': doc, 'integro': doc.es_integro(), 'puede_firmar': _puede_firmar(request.user, doc)})
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -177,13 +194,18 @@ POR_FIRMAR = Q(firma_tipo='electronica', fecha_firma__isnull=True, estado='vigen
 
 @login_required
 def lista(request):
-    solo_firmante = not _puede_emitir(request.user)
+    es_usuario_autorizado = request.user.es_usuario_autorizado()
+    solo_firmante = not _puede_emitir(request.user) and not es_usuario_autorizado
     if solo_firmante:
         if not getattr(request.user, 'personal_id', None):
             return _denegar(request)
-        # Un firmante sin rol de oficial solo ve lo que debe firmar él
         qs = DocumentoOficial.objects.select_related('unidad', 'emitido_por').filter(
             POR_FIRMAR, contenido__firmante__personal_id=request.user.personal_id)
+    elif es_usuario_autorizado:
+        if not request.user.personal_id:
+            return _denegar(request)
+        qs = DocumentoOficial.objects.select_related('unidad', 'emitido_por').filter(
+            personal_id=request.user.personal_id)
     else:
         qs = DocumentoOficial.objects.select_related('unidad', 'emitido_por')
     q = request.GET.get('q', '').strip()
@@ -225,7 +247,7 @@ def detalle(request, pk):
     if not _puede_ver(request.user, doc):
         return _denegar(request)
     return render(request, 'documentos/detalle.html', {
-        'doc': doc, 'puede_firmar': doc.puede_firmar(request.user),
+        'doc': doc, 'puede_firmar': _puede_firmar(request.user, doc),
         'url_verificacion': servicios.url_verificacion(request, doc.codigo),
         'integro': doc.es_integro(),
     })
@@ -239,11 +261,12 @@ def pdf_documento(request, pk):
         return _denegar(request)
     escudo = Path(settings.BASE_DIR) / 'static' / 'image' / 'reportes' / 'escudo_policia.png'
     vista = bool(request.GET.get('vista'))              # ?vista=1 = previsualización, no cuenta como impresión
+    descargar = request.GET.get('descargar') == '1' or request.user.es_usuario_autorizado()
 
     if not doc.es_integro():
         messages.error(request, '❌ El registro de este documento no coincide con su sello. No se imprime.')
         return redirect('documentos:detalle', pk=doc.pk)
-    if doc.firma_pendiente and not vista:
+    if doc.firma_pendiente and (descargar or not vista):
         return HttpResponse('Falta la firma electrónica del firmante: aún no se puede imprimir.',
                             status=409, content_type='text/plain; charset=utf-8')
 
@@ -260,12 +283,17 @@ def pdf_documento(request, pk):
         escudo_path=str(escudo) if escudo.exists() else None,
         titulo=f'Memorándum {doc.numero_formateado}',
     )
-    if not vista:
+    if descargar:
+        registrar_log(request, 'OTRO', 'reportes', f'Descargó {doc} (código {doc.codigo})', objeto=doc)
+    elif not vista:
         DocumentoOficial.objects.filter(pk=doc.pk).update(impresiones=F('impresiones') + 1,
                                                           ultima_impresion=timezone.now())
         registrar_log(request, 'OTRO', 'reportes', f'Imprimió {doc} (código {doc.codigo})', objeto=doc)
     resp = HttpResponse(contenido, content_type='application/pdf')
-    resp['Content-Disposition'] = f'inline; filename="memorandum_{doc.gestion}_{doc.numero:03d}.pdf"'
+    disposicion = 'attachment' if descargar else 'inline'
+    resp['Content-Disposition'] = (
+        f'{disposicion}; filename="memorandum_{doc.gestion}_{doc.numero:03d}.pdf"'
+    )
     return resp
 
 
@@ -335,7 +363,7 @@ def firmar(request, pk):
         (messages.success if ok else messages.error)(request, mensaje)
         return redirect('documentos:detalle', pk=doc.pk)
 
-    if not doc.puede_firmar(request.user):
+    if not _puede_firmar(request.user, doc):
         return responder(False, 'Este documento no está pendiente de su firma.')
     if not doc.es_integro():
         return responder(False, 'El registro del documento no coincide con su sello; no se puede firmar.')

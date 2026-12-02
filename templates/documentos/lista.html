@@ -141,7 +141,18 @@
                         <td>{{ d.contenido.fecha_texto }}</td>
                         <td><code>{{ d.codigo }}</code></td>
                         <td><span class="badge bg-{% if d.es_vigente %}success{% else %}secondary{% endif %}">{{ d.get_estado_display }}</span></td>
-                        <td><a href="{% url 'documentos:detalle' d.pk %}" class="btn btn-sm btn-outline-primary">Abrir</a></td>
+                        <td>
+                            {% if user.es_usuario_autorizado %}
+                                {% if d.es_integro and not d.firma_pendiente %}
+                                <a href="{% url 'documentos:pdf' d.pk %}?descargar=1"
+                                   class="btn btn-sm btn-outline-primary">Guardar PDF</a>
+                                {% else %}
+                                <span class="small text-muted">No disponible para guardar</span>
+                                {% endif %}
+                            {% else %}
+                            <a href="{% url 'documentos:detalle' d.pk %}" class="btn btn-sm btn-outline-primary">Abrir</a>
+                            {% endif %}
+                        </td>
                     </tr>
                     {% empty %}
                     <tr><td colspan="7" class="text-center text-muted py-4">No hay documentos emitidos.</td></tr>

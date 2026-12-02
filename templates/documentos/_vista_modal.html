@@ -8,9 +8,13 @@
     </div>
     {% if integro and not doc.firma_pendiente %}
     <div class="d-flex flex-wrap gap-2">
+        {% if user.es_usuario_autorizado %}
+        <a href="{% url 'documentos:pdf' doc.pk %}?descargar=1" class="btn btn-primary btn-sm">Guardar PDF</a>
+        {% else %}
         <button type="button" class="btn btn-primary btn-sm"
                 data-docs-print="{% url 'documentos:pdf' doc.pk %}">🖨️ Imprimir</button>
         <a href="{% url 'documentos:pdf' doc.pk %}" target="_blank" class="btn btn-outline-secondary btn-sm">Abrir PDF</a>
+        {% endif %}
     </div>
     {% endif %}
 </div>
@@ -18,7 +22,11 @@
 {% include 'documentos/_firma_form.html' %}
 
 {% if integro %}
+    {% if user.es_usuario_autorizado %}
+    <div class="alert alert-info small">Usa «Guardar PDF» para descargar tu documento.</div>
+    {% else %}
 <iframe src="{% url 'documentos:pdf' doc.pk %}?vista=1" style="width:100%;height:68vh;border:1px solid #dee2e6"></iframe>
+    {% endif %}
 {% else %}
 <div class="alert alert-danger">⚠️ El contenido guardado no coincide con su sello: el registro fue modificado. No se puede imprimir.</div>
 {% endif %}

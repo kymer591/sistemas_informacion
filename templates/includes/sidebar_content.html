@@ -44,6 +44,14 @@
             </a>
         </li>
 
+        <li class="nav-item">
+            <a class="sidebar-link {% if 'documentos' in request.path %}active{% endif %}"
+               href="{% url 'documentos:lista' %}">
+                <img class="sidebar-icon-image" src="{% static 'image/documentos.png' %}" alt="" aria-hidden="true">
+                <span class="sidebar-label">Documentos</span>
+            </a>
+        </li>
+
         {% else %}
 
         <li class="nav-item">

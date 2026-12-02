@@ -132,14 +132,108 @@ class PermisosYPdfTests(Base):
         d = self.emitir()
         url = reverse('documentos:pdf', args=[d.pk])
         self.assertEqual(self.client.get(url).status_code, 302)            # sin login
-        self.client.force_login(self.raso)
-        self.assertEqual(self.client.get(url).status_code, 302)            # usuario_autorizado: denegado
+        usuario_autorizado = Usuario.objects.create_user(
+            'guardar_documentos',
+            password='x',
+            rol='usuario_autorizado',
+            personal=self.personal,
+        )
+        self.client.force_login(usuario_autorizado)
+        descarga = self.client.get(f'{url}?descargar=1')
+        self.assertEqual(descarga.status_code, 200)
+        self.assertEqual(descarga['Content-Type'], 'application/pdf')
+        self.assertTrue(descarga['Content-Disposition'].startswith('attachment;'))
+        d.refresh_from_db()
+        self.assertEqual(d.impresiones, 0)
         self.client.force_login(self.oficial)
         r = self.client.get(url)
         self.assertEqual(r['Content-Type'], 'application/pdf')
         self.assertTrue(r.content.startswith(b'%PDF'))
         d.refresh_from_db()
         self.assertEqual(d.impresiones, 1)
+
+    def test_usuario_autorizado_solo_guarda_documentos_de_su_ficha(self):
+        documento_propio = self.emitir()
+        otro_personal = PersonalPolicial.objects.create(
+            codigo_identificacion='2',
+            ci='7654321',
+            nombres='María',
+            apellido_paterno='Rojas',
+            apellido_materno='López',
+            fecha_nacimiento=date(1990, 1, 1),
+            genero='F',
+            grado=self.grado,
+            unidad=self.unidad,
+            estado_actual=self.estado,
+            fecha_ingreso=date(2012, 1, 1),
+        )
+        documento_ajeno = servicios.emitir(
+            tipo='designacion_cargo',
+            personal=otro_personal,
+            origen_key='personal',
+            origen_id=otro_personal.pk,
+            datos=_datos(self.unidad, firmante=otro_personal),
+            usuario=self.oficial,
+        )
+        usuario_autorizado = Usuario.objects.create_user(
+            'guardar_solo_propios',
+            password='x',
+            rol='usuario_autorizado',
+            personal=self.personal,
+        )
+        self.client.force_login(usuario_autorizado)
+
+        listado = self.client.get(reverse('documentos:lista'))
+        self.assertEqual(listado.status_code, 200)
+        self.assertContains(listado, documento_propio.codigo)
+        self.assertNotContains(listado, documento_ajeno.codigo)
+        self.assertContains(listado, reverse('documentos:lista'))
+        self.assertContains(listado, 'Guardar PDF')
+
+        detalle_propio = self.client.get(
+            reverse('documentos:detalle', args=[documento_propio.pk])
+        )
+        self.assertEqual(detalle_propio.status_code, 200)
+        self.assertContains(detalle_propio, 'Guardar PDF')
+        self.assertEqual(
+            self.client.get(reverse('documentos:detalle', args=[documento_ajeno.pk])).status_code,
+            302,
+        )
+        self.assertEqual(
+            self.client.get(
+                f'{reverse("documentos:pdf", args=[documento_ajeno.pk])}?descargar=1'
+            ).status_code,
+            302,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse('documentos:preparar', args=['personal', self.personal.pk])
+            ).status_code,
+            302,
+        )
+
+    def test_usuario_autorizado_no_puede_firmar_documentos(self):
+        documento = self.emitir(firma_tipo='electronica')
+        usuario_autorizado = Usuario.objects.create_user(
+            'sin_firma_electronica',
+            password='clave-123',
+            rol='usuario_autorizado',
+            personal=self.personal,
+        )
+        self.client.force_login(usuario_autorizado)
+
+        detalle = self.client.get(reverse('documentos:detalle', args=[documento.pk]))
+        self.assertNotContains(detalle, 'Firmar electrónicamente')
+
+        respuesta = self.client.post(
+            reverse('documentos:firmar', args=[documento.pk]),
+            {'password': 'clave-123'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(respuesta.status_code, 400)
+        documento.refresh_from_db()
+        self.assertTrue(documento.firma_pendiente)
+        self.assertIsNone(documento.firmado_por)
 
     def test_vista_previa_no_cuenta_impresion(self):
         d = self.emitir()
@@ -268,7 +362,12 @@ class FirmaElectronicaTests(Base):
         # el comandante de la unidad es 'personal' y tiene su propia cuenta (sin rol de oficial)
         Unidad.objects.filter(pk=self.unidad.pk).update(comandante=self.personal)
         self.unidad.refresh_from_db()
-        self.cmd = Usuario.objects.create_user('cmd', password='clave-123', rol='usuario_autorizado', personal=self.personal)
+        self.cmd = Usuario.objects.create_user(
+            'cmd',
+            password='clave-123',
+            rol='oficial_administrativo',
+            personal=self.personal,
+        )
 
     def pendiente(self):
         return self.emitir(firma_tipo='electronica')
@@ -309,7 +408,11 @@ class FirmaElectronicaTests(Base):
         self.assertEqual(r.status_code, 400)
         d.refresh_from_db()
         self.assertTrue(d.firma_pendiente)
-        r = self.client.post(url, {'password': 'clave-123'}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        r = self.client.post(
+            url,
+            {'password': 'clave-123'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
         self.assertEqual(r.status_code, 200)
         d.refresh_from_db()
         self.assertTrue(d.firmado_electronicamente)
@@ -335,14 +438,14 @@ class FirmaElectronicaTests(Base):
         self.assertFalse(d.es_integro())
         self.assertContains(self.client.get(reverse('verificar_documento', args=[d.codigo])), 'NO ES CONFIABLE')
 
-    def test_el_firmante_sin_rol_ve_solo_lo_que_debe_firmar(self):
+    def test_oficial_vinculado_ve_documentos_emitidos(self):
         d = self.pendiente()
-        otro = self.emitir()                                               # firma en blanco: no le toca
+        otro = self.emitir()
         self.client.force_login(self.cmd)
         r = self.client.get(reverse('documentos:lista'))
         self.assertContains(r, d.codigo)
-        self.assertNotContains(r, otro.codigo)
-        self.assertEqual(self.client.get(reverse('documentos:detalle', args=[otro.pk])).status_code, 302)
+        self.assertContains(r, otro.codigo)
+        self.assertEqual(self.client.get(reverse('documentos:detalle', args=[otro.pk])).status_code, 200)
 
     def test_firma_en_blanco_no_requiere_nada(self):
         d = self.emitir()

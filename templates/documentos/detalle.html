@@ -41,8 +41,12 @@
             <div class="panel-card mt-3">
                 <div class="panel-header">Acciones</div>
                 <div class="panel-body d-grid gap-2">
-                    {% if integro and not doc.firma_pendiente and user.puede_crear %}
-                    <a href="{% url 'documentos:pdf' doc.pk %}" target="_blank" class="btn btn-primary btn-sm">🖨️ Imprimir / Abrir PDF</a>
+                    {% if integro and not doc.firma_pendiente %}
+                        {% if user.es_usuario_autorizado %}
+                        <a href="{% url 'documentos:pdf' doc.pk %}?descargar=1" class="btn btn-primary btn-sm">Guardar PDF</a>
+                        {% elif user.puede_crear %}
+                        <a href="{% url 'documentos:pdf' doc.pk %}" target="_blank" class="btn btn-primary btn-sm">🖨️ Imprimir / Abrir PDF</a>
+                        {% endif %}
                     {% endif %}
                     <a href="{% url 'verificar_documento' %}" class="btn btn-outline-primary btn-sm">Escanear QR / verificar</a>
                     <a href="{% url 'documentos:lista' %}" class="btn btn-outline-secondary btn-sm">Volver al listado</a>
@@ -59,7 +63,11 @@
                 <div class="panel-header">Vista previa</div>
                 <div class="panel-body p-0">
                     {% if integro %}
-                    <iframe src="{% url 'documentos:pdf' doc.pk %}?vista=1" style="width:100%;height:80vh;border:0"></iframe>
+                        {% if user.es_usuario_autorizado %}
+                        <div class="alert alert-info m-3">Descarga el documento con el botón «Guardar PDF».</div>
+                        {% else %}
+                        <iframe src="{% url 'documentos:pdf' doc.pk %}?vista=1" style="width:100%;height:80vh;border:0"></iframe>
+                        {% endif %}
                     {% endif %}
                 </div>
             </div>
