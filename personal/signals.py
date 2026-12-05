@@ -51,6 +51,7 @@ def kardex_desde_destino(sender, instance, created, **kwargs):
         descripcion=f"{instance.get_tipo_destino_display()}: {instance.lugar_destino}. {instance.descripcion}",
         documento_referencia=instance.numero_resolucion,
         observaciones=instance.observaciones,
+        unidad_anterior=instance.personal.unidad,
         unidad_nueva=instance.unidad_destino,
         registrado_por=instance.registrado_por,
     )

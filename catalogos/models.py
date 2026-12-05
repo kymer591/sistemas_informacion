@@ -17,6 +17,12 @@ class Grado(models.Model):
         return f"{self.nombre} ({self.abreviatura})"
 
 class Unidad(models.Model):
+    TIPO_TERRITORIAL_CHOICES = [
+        ('', 'No aplica'),
+        ('provincia', 'Provincia'),
+        ('frontera', 'Frontera'),
+    ]
+
     TEMPORARY_TYPE_CHOICES = [
         ('comision_estudios', 'Comisión de Estudios'),
         ('delegacion', 'Delegación'),
@@ -36,6 +42,13 @@ class Unidad(models.Model):
     fecha_fin = models.DateField(null=True, blank=True)
 
     ciudad = models.CharField(max_length=100, blank=True, null=True)
+    tipo_territorial = models.CharField(
+        max_length=12,
+        choices=TIPO_TERRITORIAL_CHOICES,
+        blank=True,
+        default='',
+        verbose_name='Clasificación territorial para Lista de Revista',
+    )
     direccion = models.CharField(max_length=255, blank=True, null=True)
     correo_electronico = models.EmailField(blank=True, null=True)
     comandante = models.ForeignKey(

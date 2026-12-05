@@ -1,7 +1,11 @@
 from collections import OrderedDict
 
-from catalogos.models import Grado, Cargo
-from personal.models import PersonalPolicial, DestinoPolicial, BajaPersonal, Fallecimiento
+from catalogos.models import Cargo
+from django.db.models import Q
+from personal.models import (
+    BajaPersonal, DestinoPolicial, Fallecimiento, KardexDigital,
+    PermisoLicencia, PersonalPolicial,
+)
 from .formato_oficial import (
     CLAVES_GRADO, ENCABEZADOS_CARRERA, ENCABEZADOS_SERVICIO,
     SITUACIONES_OFICIALES, clave_grado, indice_situacion, nombres_split,
@@ -24,7 +28,7 @@ def _cuadro_por_cargo(unidad, solo_carrera=False, solo_cumple=False):
     qs = PersonalPolicial.objects.filter(
         unidad=unidad, activo=True, cargo__isnull=False,
     ).select_related('grado')
-    if solo_cumple:     # solo FORM-02 sección A, para que A + B no cuente dos veces a la misma persona
+    if solo_cumple:
         qs = qs.filter(estado_actual__cumple_funciones=True)
     if solo_carrera:
         qs = qs.filter(tipo_carrera='carrera')
@@ -98,19 +102,19 @@ def _cuadro_por_cargo(unidad, solo_carrera=False, solo_cumple=False):
 
 def generar_form_01(unidad):
     """CUADRO NUMERICO DEL PERSONAL POR UNIDADES (que cumplen funciones)."""
-    return _cuadro_por_cargo(unidad, solo_carrera=False)
+    return _cuadro_por_cargo(unidad, solo_carrera=False, solo_cumple=True)
 
 
 def generar_form_03(unidad):
     """CUADRO NUMERICO CLASIFICADO POR UNIDADES (solo personal de carrera)."""
-    return _cuadro_por_cargo(unidad, solo_carrera=True)
+    return _cuadro_por_cargo(unidad, solo_carrera=True, solo_cumple=True)
 
 
 def generar_form_02(unidad):
     seccion_a = _cuadro_por_cargo(unidad, solo_carrera=False, solo_cumple=True)
 
     personal_no_activo = PersonalPolicial.objects.filter(
-        unidad=unidad, estado_actual__cumple_funciones=False
+        unidad=unidad, activo=True, estado_actual__cumple_funciones=False
     ).select_related('grado', 'estado_actual')
 
     filas_b = [{
@@ -149,76 +153,94 @@ def generar_form_02(unidad):
     }
 
 
+def _datos_nominales(persona):
+    return {
+        'grado': persona.grado.abreviatura,
+        'apellido_paterno': persona.apellido_paterno,
+        'apellido_materno': persona.apellido_materno,
+        'nombres': persona.nombres,
+        'nombre1': nombres_split(persona.nombres)[0],
+        'nombre2': nombres_split(persona.nombres)[1],
+        'ci': persona.ci,
+        'expedido': persona.expedido,
+        'direccion': persona.direccion_domicilio or '',
+        'cargo': persona.cargo.nombre if persona.cargo else '',
+        'unidad_destino': persona.unidad.nombre,
+        'fecha_destino': persona.fecha_ingreso,
+        'destino_anterior': '',
+        'celular': persona.telefono_personal or '',
+        'correo': persona.correo_institucional or '',
+        'otra_profesion': persona.profesiones_texto,
+        'sexo': persona.get_genero_display(),
+        'codigo': persona.codigo_identificacion,
+    }
+
+
 def generar_form_07(unidad, fecha_inicio, fecha_fin):
-    """ALTAS por cambio de destino A la unidad, dentro del periodo."""
+    """Altas a la unidad respaldadas por movimientos de Kardex y destinos registrados."""
+    movimientos = KardexDigital.objects.filter(
+        tipo_registro='traslado',
+        unidad_nueva=unidad,
+        fecha_registro__gte=fecha_inicio,
+        fecha_registro__lte=fecha_fin,
+    ).select_related(
+        'personal', 'personal__grado', 'personal__cargo', 'personal__unidad', 'unidad_anterior'
+    ).prefetch_related('personal__profesiones').order_by('fecha_registro', 'pk')
+
+    filas = []
+    vistos = set()
+    for movimiento in movimientos:
+        p = movimiento.personal
+        vistos.add((p.pk, movimiento.fecha_registro))
+        fila = _datos_nominales(p)
+        fila.update({
+            'unidad_destino': unidad.nombre,
+            'fecha_destino': movimiento.fecha_registro,
+            'destino_anterior': movimiento.unidad_anterior.nombre if movimiento.unidad_anterior else '',
+        })
+        filas.append(fila)
+
     destinos = DestinoPolicial.objects.filter(
         unidad_destino=unidad,
         fecha_inicio__gte=fecha_inicio,
         fecha_inicio__lte=fecha_fin,
-    ).select_related('personal', 'personal__grado', 'personal__cargo').prefetch_related(
+    ).select_related('personal', 'personal__grado', 'personal__cargo', 'personal__unidad').prefetch_related(
         'personal__profesiones'
-    ).order_by('fecha_inicio')
-
-    filas = []
-    for d in destinos:
-        p = d.personal
-        filas.append({
-            'grado': p.grado.abreviatura,
-            'apellido_paterno': p.apellido_paterno,
-            'apellido_materno': p.apellido_materno,
-            'nombres': p.nombres,
-            'nombre1': nombres_split(p.nombres)[0],
-            'nombre2': nombres_split(p.nombres)[1],
-            'ci': p.ci,
-            'expedido': p.expedido,
-            'direccion': p.direccion_domicilio,
-            'sexo': p.get_genero_display(),
-            'cargo': p.cargo.nombre if p.cargo else '',
+    ).order_by('fecha_inicio', 'pk')
+    for destino in destinos:
+        clave = (destino.personal_id, destino.fecha_inicio)
+        if clave in vistos:
+            continue
+        fila = _datos_nominales(destino.personal)
+        fila.update({
             'unidad_destino': unidad.nombre,
-            'fecha_destino': d.fecha_inicio,
-            'destino_anterior': d.lugar_destino,
-            'celular': p.telefono_personal,
-            'correo': p.correo_institucional,
-            'otra_profesion': p.profesiones_texto,
+            'fecha_destino': destino.fecha_inicio,
         })
-    return filas
+        filas.append(fila)
+    return sorted(filas, key=lambda fila: (fila['fecha_destino'], fila['apellido_paterno']))
 
 
 def generar_form_08(unidad, fecha_inicio, fecha_fin):
-    """
-    BAJAS por cambio de destino DE la unidad, dentro del periodo.
-    Ver nota sobre la interpretación (no existe 'unidad_origen' explícita en el modelo).
-    """
-    destinos = DestinoPolicial.objects.filter(
-        unidad_destino=unidad,
-        fecha_fin__isnull=False,
-        fecha_fin__gte=fecha_inicio,
-        fecha_fin__lte=fecha_fin,
-    ).select_related('personal', 'personal__grado', 'personal__cargo', 'personal__unidad').prefetch_related(
-        'personal__profesiones'
-    ).order_by('fecha_fin')
+    """Bajas de la unidad según el origen registrado en el movimiento de Kardex."""
+    movimientos = KardexDigital.objects.filter(
+        tipo_registro='traslado',
+        unidad_anterior=unidad,
+        fecha_registro__gte=fecha_inicio,
+        fecha_registro__lte=fecha_fin,
+    ).exclude(unidad_nueva=unidad).select_related(
+        'personal', 'personal__grado', 'personal__cargo', 'personal__unidad', 'unidad_nueva'
+    ).prefetch_related('personal__profesiones').order_by('fecha_registro', 'pk')
 
     filas = []
-    for d in destinos:
-        p = d.personal
-        filas.append({
-            'grado': p.grado.abreviatura,
-            'apellido_paterno': p.apellido_paterno,
-            'apellido_materno': p.apellido_materno,
-            'nombres': p.nombres,
-            'nombre1': nombres_split(p.nombres)[0],
-            'nombre2': nombres_split(p.nombres)[1],
-            'ci': p.ci,
-            'expedido': p.expedido,
-            'direccion': p.direccion_domicilio,
-            'cargo': p.cargo.nombre if p.cargo else '',
-            'fecha_cambio': d.fecha_fin,
+    for movimiento in movimientos:
+        p = movimiento.personal
+        fila = _datos_nominales(p)
+        fila.update({
             'unidad_actual': unidad.nombre,
-            'unidad_destino_nueva': p.unidad.nombre if p.unidad_id != unidad.pk else 'No registrado',
-            'celular': p.telefono_personal,
-            'correo': p.correo_institucional,
-            'otra_profesion': p.profesiones_texto,
+            'fecha_cambio': movimiento.fecha_registro,
+            'unidad_destino_nueva': movimiento.unidad_nueva.nombre if movimiento.unidad_nueva else '',
         })
+        filas.append(fila)
     return filas
 
 
@@ -232,24 +254,26 @@ def generar_form_11(unidad):
 
     filas = []
     for p in personal:
-        destino_activo = p.destinos.filter(activo=True).first()
-        filas.append({
-            'grado': p.grado.abreviatura,
-            'apellido_paterno': p.apellido_paterno,
-            'apellido_materno': p.apellido_materno,
-            'nombres': p.nombres,
-            'nombre1': nombres_split(p.nombres)[0],
-            'nombre2': nombres_split(p.nombres)[1],
-            'ci': p.ci,
-            'expedido': p.expedido,
-            'direccion': p.direccion_domicilio,
-            'cargo': p.cargo.nombre if p.cargo else '',
-            'fecha_destino': destino_activo.fecha_inicio if destino_activo else p.fecha_ingreso,
-            'destino_anterior': destino_activo.lugar_destino if destino_activo else '',
-            'celular': p.telefono_personal,
-            'correo': p.correo_institucional,
-            'otra_profesion': p.profesiones_texto,
+        fila = _datos_nominales(p)
+        movimiento = p.kardex.filter(
+            tipo_registro='traslado', unidad_nueva=unidad
+        ).order_by('-fecha_registro', '-pk').first()
+        destino_activo = p.destinos.filter(
+            activo=True, unidad_destino=unidad
+        ).order_by('-fecha_inicio', '-pk').first()
+        fila.update({
+            'unidad_destino': unidad.nombre,
+            'fecha_destino': (
+                movimiento.fecha_registro if movimiento
+                else destino_activo.fecha_inicio if destino_activo
+                else p.fecha_ingreso
+            ),
+            'destino_anterior': (
+                movimiento.unidad_anterior.nombre if movimiento and movimiento.unidad_anterior
+                else ''
+            ),
         })
+        filas.append(fila)
     return filas
 
 
@@ -271,20 +295,7 @@ def generar_form_12(unidad):
             numero_general += 1
             filas.append({
                 'n_general': numero_general,
-                'grado': p.grado.abreviatura,
-                'apellido_paterno': p.apellido_paterno,
-                'apellido_materno': p.apellido_materno,
-                'nombres': p.nombres,
-                'nombre1': nombres_split(p.nombres)[0],
-                'nombre2': nombres_split(p.nombres)[1],
-                'ci': p.ci,
-                'expedido': p.expedido,
-                'sexo': p.get_genero_display(),
-                'direccion': p.direccion_domicilio,
-                'celular': p.telefono_personal,
-                'correo': p.correo_institucional,
-                'otra_profesion': p.profesiones_texto,
-                'codigo': p.codigo_identificacion,
+                **_datos_nominales(p),
             })
 
         if filas:
@@ -348,18 +359,310 @@ def generar_form_13(unidad, fecha_inicio, fecha_fin):
     return {'bajas': filas_bajas, 'fallecidos': filas_fallecidos}
 
 
+def _personas_por_destino_territorial(unidad, categoria):
+    destinos = DestinoPolicial.objects.filter(
+        personal__unidad=unidad,
+        personal__activo=True,
+        activo=True,
+        unidad_destino__tipo_territorial=categoria,
+    ).select_related(
+        'personal', 'personal__grado', 'personal__cargo', 'unidad_destino'
+    ).prefetch_related('personal__profesiones').order_by(
+        'personal_id', '-fecha_inicio', '-pk'
+    )
+    filas = []
+    vistos = set()
+    for destino in destinos:
+        p = destino.personal
+        if p.pk in vistos:
+            continue
+        vistos.add(p.pk)
+        fila = _datos_nominales(p)
+        fila.update({
+            'unidad_territorial': destino.unidad_destino.nombre,
+            'unidad_destino': destino.unidad_destino.nombre,
+            'cargo_actual': fila['cargo'],
+            'unidad_destino_actual': destino.unidad_destino.nombre,
+            'fecha_destino_actual': destino.fecha_inicio,
+            '_grado': p.grado,
+            '_tipo_carrera': p.tipo_carrera,
+        })
+        filas.append(fila)
+
+    if unidad.tipo_territorial == categoria:
+        personal_local = PersonalPolicial.objects.filter(
+            unidad=unidad, activo=True
+        ).select_related('grado', 'cargo').prefetch_related('profesiones').order_by(
+            'grado__orden', 'apellido_paterno'
+        )
+        for p in personal_local:
+            if p.pk in vistos:
+                continue
+            fila = _datos_nominales(p)
+            fila.update({
+                'unidad_territorial': unidad.nombre,
+                'unidad_destino': unidad.nombre,
+                'cargo_actual': fila['cargo'],
+                'unidad_destino_actual': unidad.nombre,
+                'fecha_destino_actual': p.fecha_ingreso,
+                '_grado': p.grado,
+                '_tipo_carrera': p.tipo_carrera,
+            })
+            filas.append(fila)
+
+    filas.sort(key=lambda fila: (
+            fila['unidad_territorial'], fila['_grado'].orden or 0,
+            fila['apellido_paterno'], fila['nombre1'],
+    ))
+    return filas
+
+
+def _conteo_por_unidad(filas, incluir_servicio=True):
+    conteos = {}
+    for fila in filas:
+        nombre = fila['unidad_territorial']
+        conteo = conteos.setdefault(nombre, {'carrera': _vacio(), 'servicio': _vacio()})
+        clave = clave_grado(fila.get('_grado'))
+        if clave:
+            tipo = fila.get('_tipo_carrera')
+            bloque = 'servicio' if tipo == 'servicio' else 'carrera'
+            conteo[bloque][clave] += 1
+
+    resultado = []
+    for nombre, conteo in conteos.items():
+        cantidades = list(conteo['servicio'].values())
+        if incluir_servicio:
+            cantidades = list(conteo['carrera'].values()) + cantidades
+        resultado.append({
+            'unidad': nombre,
+            'carrera': list(conteo['carrera'].values()),
+            'servicio': list(conteo['servicio'].values()),
+            'cantidades': cantidades,
+            'total': sum(cantidades),
+        })
+    return resultado
+
+
+def generar_form_04(unidad):
+    """Cuadro de efectivos de servicio en destinos registrados para la unidad."""
+    destinos = DestinoPolicial.objects.filter(
+        personal__unidad=unidad, personal__activo=True, activo=True,
+        personal__estado_actual__cumple_funciones=True,
+    ).select_related('personal__grado', 'unidad_destino').order_by(
+        'personal_id', '-fecha_inicio', '-pk'
+    )
+    conteos = {}
+    vistos = set()
+    for destino in destinos:
+        if destino.personal_id in vistos:
+            continue
+        vistos.add(destino.personal_id)
+        if destino.personal.tipo_carrera != 'servicio' or not destino.unidad_destino_id:
+            continue
+        nombre = destino.unidad_destino.nombre
+        conteo = conteos.setdefault(nombre, _vacio())
+        clave = clave_grado(destino.personal.grado)
+        if clave:
+            conteo[clave] += 1
+    filas = [{
+        'unidad': nombre,
+        'cantidades': list(conteo.values()),
+        'total': sum(conteo.values()),
+    } for nombre, conteo in sorted(conteos.items())]
+    return {'grados_servicio': list(ENCABEZADOS_SERVICIO), 'filas': filas}
+
+
+def generar_form_05(unidad):
+    """Personal de la unidad con destino activo en provincias y fronteras."""
+    return {
+        'provincias': _personas_por_destino_territorial(unidad, 'provincia'),
+        'fronteras': _personas_por_destino_territorial(unidad, 'frontera'),
+    }
+
+
+def generar_form_06(unidad):
+    """Conteos por grado del personal con destino provincial y fronterizo."""
+    provincias = _personas_por_destino_territorial(unidad, 'provincia')
+    fronteras = _personas_por_destino_territorial(unidad, 'frontera')
+    return {
+        'grados': list(ENCABEZADOS_CARRERA),
+        'grados_servicio': list(ENCABEZADOS_SERVICIO),
+        'provincias': _conteo_por_unidad(provincias),
+        'fronteras': _conteo_por_unidad(fronteras),
+    }
+
+
+def _personal_con_estado(unidad, palabras):
+    qs = PersonalPolicial.objects.filter(
+        unidad=unidad, activo=True
+    ).select_related('grado', 'cargo', 'estado_actual').prefetch_related(
+        'profesiones'
+    ).order_by('grado__orden', 'apellido_paterno')
+    return [
+        p for p in qs
+        if any(palabra in p.estado_actual.nombre.lower() for palabra in palabras)
+    ]
+
+
+def _fila_situacion(persona, **extras):
+    fila = _datos_nominales(persona)
+    fila.update({
+        'situacion': persona.estado_actual.nombre,
+        'causal': persona.estado_actual.nombre,
+        'motivo': '',
+        'fecha_situacion': '',
+        'fecha_falta': '',
+        'fecha_reasignacion': '',
+        'fecha_suspension': '',
+        'fecha_disponibilidad': '',
+        'documentacion': '',
+        'resolucion': '',
+        'memorandum': '',
+        'fecha_notificacion': '',
+        'destino_actual': persona.unidad.nombre,
+        'ultimo_destino': persona.unidad.nombre,
+        'distrito': persona.unidad.ciudad or '',
+        'destino_anterior': '',
+        'meses_anteriores': '',
+        'meses_actual': '',
+        'quien_ordena': '',
+        'observaciones': '',
+    })
+    fila.update(extras)
+    return fila
+
+
+def generar_form_09(unidad, fecha_inicio, fecha_fin):
+    movimientos = KardexDigital.objects.filter(
+        personal__unidad=unidad,
+        tipo_registro='estado',
+        fecha_registro__gte=fecha_inicio,
+        fecha_registro__lte=fecha_fin,
+    ).select_related('personal', 'personal__grado', 'personal__cargo', 'personal__estado_actual').prefetch_related(
+        'personal__profesiones'
+    ).order_by('fecha_registro')
+    filas = []
+    for movimiento in movimientos:
+        texto = movimiento.descripcion.lower()
+        if 'reasign' not in texto or not any(palabra in texto for palabra in ('deserc', 'suspens')):
+            continue
+        filas.append(_fila_situacion(
+            movimiento.personal,
+            fecha_reasignacion=movimiento.fecha_registro,
+            documentacion=movimiento.documento_referencia or '',
+            observaciones=movimiento.observaciones or '',
+        ))
+    return {'filas': filas}
+
+
+def generar_form_10(unidad):
+    personas = _personal_con_estado(unidad, ('deserc', 'detencion', 'detenido', 'preventiva'))
+    return {'filas': [_fila_situacion(p) for p in personas]}
+
+
+def generar_form_14(unidad, fecha_inicio, fecha_fin):
+    permisos = PermisoLicencia.objects.filter(
+        personal__unidad=unidad,
+        personal__activo=True,
+        tipo_permiso='vacaciones',
+        estado='aprobado',
+        fecha_inicio__lte=fecha_fin,
+        fecha_fin__gte=fecha_inicio,
+    ).select_related('personal', 'personal__grado', 'personal__cargo', 'personal__unidad').prefetch_related(
+        'personal__profesiones'
+    ).order_by('fecha_inicio')
+    filas = []
+    for permiso in permisos:
+        fila = _datos_nominales(permiso.personal)
+        fila.update({
+            'numero_memorandum': permiso.numero_oficio or '',
+            'fecha_vacacion': permiso.fecha_inicio,
+            'hasta_fecha_vacacion': permiso.fecha_fin,
+        })
+        filas.append(fila)
+    return {'filas': filas}
+
+
+def generar_form_15(unidad, fecha_inicio, fecha_fin):
+    destinos = DestinoPolicial.objects.filter(
+        personal__unidad=unidad,
+        personal__activo=True,
+        tipo_destino__in=('comision', 'comision_estudios'),
+        fecha_inicio__lte=fecha_fin,
+    ).filter(
+        Q(fecha_fin__isnull=True) | Q(fecha_fin__gte=fecha_inicio)
+    ).select_related('personal', 'personal__grado', 'personal__cargo', 'unidad_destino').prefetch_related(
+        'personal__profesiones'
+    ).order_by('fecha_inicio')
+    filas = []
+    vistos = set()
+    for destino in destinos:
+        p = destino.personal
+        vistos.add(p.pk)
+        fila = _datos_nominales(p)
+        fila.update({
+            'cargo_antes_comision': fila['cargo'],
+            'unidad_destino': destino.unidad_destino.nombre if destino.unidad_destino else '',
+            'lugar_comision': destino.lugar_destino,
+            'fecha_comision': destino.fecha_inicio,
+            'observaciones': destino.observaciones or destino.descripcion,
+        })
+        filas.append(fila)
+    for persona in _personal_con_estado(unidad, ('item 0', 'gobernacion')):
+        if persona.pk in vistos:
+            continue
+        fila = _datos_nominales(persona)
+        fila.update({
+            'cargo_antes_comision': fila['cargo'],
+            'unidad_destino': persona.unidad.nombre,
+            'lugar_comision': '',
+            'fecha_comision': '',
+            'observaciones': persona.estado_actual.nombre,
+        })
+        filas.append(fila)
+    return {'filas': filas}
+
+
+def generar_form_16(unidad):
+    personas = _personal_con_estado(unidad, ('suspension', 'suspensión'))
+    return {'filas': [_fila_situacion(p) for p in personas]}
+
+
+def generar_form_17(unidad):
+    personas = _personal_con_estado(unidad, ('disponibilidad',))
+    return {'filas': [
+        _fila_situacion(p, descripcion_disponibilidad=p.estado_actual.nombre)
+        for p in personas
+    ]}
+
+
+def generar_form_18(unidad):
+    personas = _personal_con_estado(unidad, ('didipi', 'fiscalia', 'fiscalía', 'disposicion', 'disposición'))
+    return {'filas': [_fila_situacion(p) for p in personas]}
+
+
 def generar_lista_revista(unidad, fecha_inicio, fecha_fin):
-    """Punto de entrada único: arma los 8 formularios para una unidad y periodo."""
+    """Punto de entrada único: arma los 18 formularios para una unidad y periodo."""
     return {
         'unidad': unidad,
         'periodo': {'inicio': fecha_inicio, 'fin': fecha_fin},
         'form_01': generar_form_01(unidad),
         'form_02': generar_form_02(unidad),
         'form_03': generar_form_03(unidad),
+        'form_04': generar_form_04(unidad),
+        'form_05': generar_form_05(unidad),
+        'form_06': generar_form_06(unidad),
         'form_07': generar_form_07(unidad, fecha_inicio, fecha_fin),
         'form_08': generar_form_08(unidad, fecha_inicio, fecha_fin),
         'form_11': generar_form_11(unidad),
         'form_12': generar_form_12(unidad),
         'form_13': generar_form_13(unidad, fecha_inicio, fecha_fin),
+        'form_09': generar_form_09(unidad, fecha_inicio, fecha_fin),
+        'form_10': generar_form_10(unidad),
+        'form_14': generar_form_14(unidad, fecha_inicio, fecha_fin),
+        'form_15': generar_form_15(unidad, fecha_inicio, fecha_fin),
+        'form_16': generar_form_16(unidad),
+        'form_17': generar_form_17(unidad),
+        'form_18': generar_form_18(unidad),
     }
     

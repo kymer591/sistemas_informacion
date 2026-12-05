@@ -9,7 +9,7 @@ class GradoAdmin(admin.ModelAdmin):
 
 @admin.register(Unidad)
 class UnidadAdmin(admin.ModelAdmin):
-    list_display = ['codigo', 'nombre', 'activa']
+    list_display = ['codigo', 'nombre', 'tipo_territorial', 'activa']
     list_editable = ['activa']
     search_fields = ['codigo', 'nombre']
 

@@ -136,6 +136,20 @@ class AltaTemporalDesdeCItests(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertTrue(RegistroTemporal.objects.filter(usuario=usuario).exists())
 
+    def test_usuario_temporal_desactivado_no_puede_completar_su_registro(self):
+        usuario = Usuario.objects.create_user(
+            username='temporal_desactivado',
+            password='Temporal-Seguro-2026!',
+            rol='temporal',
+            activo=False,
+        )
+        self.client.force_login(usuario)
+
+        respuesta = self.client.get(reverse('autoregistro:completar_registro'))
+
+        self.assertContains(respuesta, 'Cuenta Desactivada')
+        self.assertFalse(RegistroTemporal.objects.filter(usuario=usuario).exists())
+
     def test_temporal_sin_estado_activo_cierra_sesion_y_muestra_error_en_login(self):
         TipoEstado.objects.filter(nombre='Activo').delete()
         usuario = Usuario.objects.create_user(

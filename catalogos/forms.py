@@ -75,6 +75,7 @@ class UnidadForm(forms.ModelForm):
             'descripcion',
             'activa',
             'ciudad',
+            'tipo_territorial',
             'direccion',
             'correo_electronico',
             'comandante',
@@ -84,6 +85,7 @@ class UnidadForm(forms.ModelForm):
             'nombre': forms.TextInput(attrs={'class': 'form-control'}),
             'descripcion': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
             'activa': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'tipo_territorial': forms.Select(attrs={'class': 'form-select'}),
             'direccion': forms.TextInput(attrs={'class': 'form-control'}),
             'correo_electronico': forms.EmailInput(attrs={'class': 'form-control'}),
         }

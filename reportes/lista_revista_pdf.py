@@ -4,8 +4,12 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, PageBreak
+from xml.sax.saxutils import escape
 
-from .lista_revista_excel import _info_elaborador
+from .lista_revista_excel import (
+    COLS_05, COLS_07, COLS_08, COLS_09, COLS_10, COLS_11, COLS_14, COLS_15,
+    COLS_16, COLS_17, COLS_18, COLS_BAJAS, COLS_FALL, _info_elaborador,
+)
 
 _styles = getSampleStyleSheet()
 
@@ -23,7 +27,7 @@ _seccion_titulo = ParagraphStyle('lr_seccion', parent=_styles['Normal'], fontSiz
 
 
 def _celda_p(texto):
-    return Paragraph(str(texto) if texto not in (None, '') else '—', _celda)
+    return Paragraph(escape(str(texto)) if texto not in (None, '') else '—', _celda)
 
 
 def _encabezado_flowables(unidad, periodo, formulario_num):
@@ -73,24 +77,32 @@ def _estilo_tabla(num_filas_header=1):
 
 # ───────────────────────── FORM-01 / 03 (numéricos) ─────────────────────────
 
-def _seccion_numerica(unidad, periodo, formulario_num, bloque, elaborado_por, fecha_elab):
+def _seccion_numerica(unidad, periodo, formulario_num, bloque, elaborado_por, fecha_elab,
+                      incluir_servicio=True):
     flow = _encabezado_flowables(unidad, periodo, formulario_num)
 
-    encabezados = ['CARGO'] + bloque['grados'] + ['TOTAL']
+    encabezados = ['CARGO'] + bloque['grados']
+    if incluir_servicio:
+        encabezados += bloque['grados_servicio']
+    encabezados.append('TOTAL')
     filas = [[Paragraph(h, _celda_header) for h in encabezados]]
     for fila in bloque['filas']:
+        cantidades = fila['carrera'] + (fila['servicio'] if incluir_servicio else [])
         filas.append(
             [_celda_p(fila['cargo'])] +
-            [_celda_p(v) for v in fila['carrera']] +
+            [_celda_p(v) for v in cantidades] +
             [_celda_p(fila['total'])]
         )
+    totales = list(bloque['total_carrera'])
+    if incluir_servicio:
+        totales += bloque['total_servicio']
     filas.append(
         [Paragraph('T O T A L', _celda)] +
-        [_celda_p(v) for v in bloque['total_carrera']] +
+        [_celda_p(v) for v in totales] +
         [_celda_p(bloque['total_general'])]
     )
 
-    col_widths = [4.5 * cm] + [1.3 * cm] * len(bloque['grados']) + [1.6 * cm]
+    col_widths = [4.5 * cm] + [1.3 * cm] * (len(encabezados) - 2) + [1.6 * cm]
     t = Table(filas, colWidths=col_widths, repeatRows=1)
     t.setStyle(_estilo_tabla())
     flow.append(t)
@@ -107,20 +119,20 @@ def _seccion_form02(unidad, periodo, datos, elaborado_por, fecha_elab):
 
     flow.append(Paragraph('SECCION A — PERSONAL QUE CUMPLE FUNCIONES', _seccion_titulo))
     seccion_a = bloque['seccion_a']
-    encabezados = ['CARGO'] + bloque['grados'] + ['TOTAL']
+    encabezados = ['CARGO'] + bloque['grados'] + bloque['grados_servicio'] + ['TOTAL']
     filas = [[Paragraph(h, _celda_header) for h in encabezados]]
     for fila in seccion_a['filas']:
         filas.append(
             [_celda_p(fila['cargo'])] +
-            [_celda_p(v) for v in fila['carrera']] +
+            [_celda_p(v) for v in fila['carrera'] + fila['servicio']] +
             [_celda_p(fila['total'])]
         )
     filas.append(
         [Paragraph('SUB TOTAL A', _celda)] +
-        [''] * len(bloque['grados']) +
+        [''] * (len(bloque['grados']) + len(bloque['grados_servicio'])) +
         [_celda_p(seccion_a['total_general'])]
     )
-    col_widths = [4.5 * cm] + [1.3 * cm] * len(bloque['grados']) + [1.6 * cm]
+    col_widths = [4.5 * cm] + [1.3 * cm] * (len(encabezados) - 2) + [1.6 * cm]
     t1 = Table(filas, colWidths=col_widths, repeatRows=1)
     t1.setStyle(_estilo_tabla())
     flow.append(t1)
@@ -163,6 +175,85 @@ def _seccion_nominal(unidad, periodo, formulario_num, columnas, filas_datos, ela
     return flow
 
 
+def _tabla_datos(columnas, filas):
+    encabezados = [Paragraph(escape(str(etiqueta)), _celda_header) for etiqueta, _clave in columnas]
+    contenido = [encabezados]
+    if filas:
+        contenido.extend([
+            [_celda_p(fila.get(clave, '')) for _etiqueta, clave in columnas]
+            for fila in filas
+        ])
+    else:
+        contenido.append([Paragraph('SIN NOVEDAD', _celda)] + [''] * (len(columnas) - 1))
+    ancho = 27 * cm / max(len(columnas), 1)
+    tabla = Table(contenido, colWidths=[ancho] * len(columnas), repeatRows=1)
+    tabla.setStyle(_estilo_tabla())
+    return tabla
+
+
+def _seccion_multi_nominal(unidad, periodo, formulario_num, titulo, secciones,
+                           elaborado_por, fecha_elab):
+    flow = _encabezado_flowables(unidad, periodo, formulario_num)
+    flow.append(Paragraph(titulo, _seccion_titulo))
+    for subtitulo, columnas, filas in secciones:
+        if subtitulo:
+            flow.append(Paragraph(subtitulo, _seccion_titulo))
+        flow.append(_tabla_datos(columnas, filas))
+    flow += _pie_flowables(unidad, elaborado_por, fecha_elab)
+    flow.append(PageBreak())
+    return flow
+
+
+def _seccion_numerica_unidades(unidad, periodo, formulario_num, filas,
+                               encabezados, elaborado_por, fecha_elab, titulo):
+    flow = _encabezado_flowables(unidad, periodo, formulario_num)
+    flow.append(Paragraph(titulo, _seccion_titulo))
+    flow.append(_tabla_numerica_unidades(filas, encabezados))
+    flow += _pie_flowables(unidad, elaborado_por, fecha_elab)
+    flow.append(PageBreak())
+    return flow
+
+
+def _tabla_numerica_unidades(filas, encabezados):
+    columnas = [('UNIDAD / DETALLE', 'unidad')] + [
+        (encabezado, f'valor_{i}') for i, encabezado in enumerate(encabezados)
+    ] + [('TOTAL', 'total')]
+    tabla_filas = []
+    totales = [0] * len(encabezados)
+    for fila in filas:
+        datos_fila = {'unidad': fila['unidad'], 'total': fila['total']}
+        valores = fila.get('carrera', []) + fila.get('servicio', [])
+        if not valores:
+            valores = fila.get('cantidades', [])
+        datos_fila.update({f'valor_{i}': valor for i, valor in enumerate(valores)})
+        tabla_filas.append(datos_fila)
+        for i, valor in enumerate(valores):
+            totales[i] += valor or 0
+    if filas:
+        tabla_filas.append({
+            'unidad': 'TOTAL',
+            'total': sum(totales),
+            **{f'valor_{i}': valor for i, valor in enumerate(totales)},
+        })
+    return _tabla_datos(columnas, tabla_filas)
+
+
+def _seccion_form06(unidad, periodo, datos, elaborado_por, fecha_elab):
+    flow = _encabezado_flowables(unidad, periodo, 6)
+    encabezados = datos['form_06']['grados'] + datos['form_06']['grados_servicio']
+    flow.append(Paragraph('PERSONAL EN PROVINCIAS', _seccion_titulo))
+    flow.append(_tabla_numerica_unidades(datos['form_06']['provincias'], encabezados))
+    flow.append(Paragraph('PERSONAL EN FRONTERAS', _seccion_titulo))
+    flow.append(_tabla_numerica_unidades(datos['form_06']['fronteras'], encabezados))
+    flow += _pie_flowables(unidad, elaborado_por, fecha_elab)
+    flow.append(PageBreak())
+    return flow
+
+
+def _columnas_nominales(columnas):
+    return [(etiqueta, clave) for etiqueta, clave, _ancho, _alineacion in columnas]
+
+
 # ───────────────────────── FORM-12 (agrupado por sección) ─────────────────────────
 
 def _seccion_form12(unidad, periodo, datos, elaborado_por, fecha_elab):
@@ -172,8 +263,12 @@ def _seccion_form12(unidad, periodo, datos, elaborado_por, fecha_elab):
         flow.append(Paragraph('SIN NOVEDAD', _celda))
     else:
         columnas = [('N°', 'n_general'), ('GRADO', 'grado'), ('AP. PATERNO', 'apellido_paterno'),
-                    ('AP. MATERNO', 'apellido_materno'), ('NOMBRES', 'nombres'), ('C.I.', 'ci'),
-                    ('SEXO', 'sexo'), ('CELULAR', 'celular'), ('CORREO', 'correo')]
+                    ('AP. MATERNO', 'apellido_materno'), ('1ER NOMBRE', 'nombre1'),
+                    ('2DO NOMBRE', 'nombre2'), ('C.I.', 'ci'), ('EXP.', 'expedido'),
+                    ('SEXO', 'sexo'), ('DOMICILIO', 'direccion'), ('CARGO', 'cargo'),
+                    ('UNIDAD ACTUAL', 'unidad_destino'), ('FECHA DESTINO', 'fecha_destino'),
+                    ('DESTINO ANTERIOR', 'destino_anterior'), ('CELULAR', 'celular'),
+                    ('CORREO', 'correo'), ('PROFESION', 'otra_profesion'), ('CODIGO', 'codigo')]
         ancho_col = (23 * cm) / len(columnas)
 
         for seccion in datos['form_12']:
@@ -248,28 +343,81 @@ def generar_pdf_lista_revista(response, datos, usuario, fecha_elaboracion):
     elementos = []
     elementos += _seccion_numerica(unidad, periodo, 1, datos['form_01'], elaborado_por, fecha_elaboracion)
     elementos += _seccion_form02(unidad, periodo, datos, elaborado_por, fecha_elaboracion)
-    elementos += _seccion_numerica(unidad, periodo, 3, datos['form_03'], elaborado_por, fecha_elaboracion)
-
-    elementos += _seccion_nominal(unidad, periodo, 7, [
-        ('GRADO', 'grado'), ('AP. PATERNO', 'apellido_paterno'), ('AP. MATERNO', 'apellido_materno'),
-        ('NOMBRES', 'nombres'), ('C.I.', 'ci'), ('CARGO', 'cargo'),
-        ('FECHA DESTINO', 'fecha_destino'), ('DESTINO ANTERIOR', 'destino_anterior'), ('CELULAR', 'celular'),
-    ], datos['form_07'], elaborado_por, fecha_elaboracion)
-
-    elementos += _seccion_nominal(unidad, periodo, 8, [
-        ('GRADO', 'grado'), ('AP. PATERNO', 'apellido_paterno'), ('AP. MATERNO', 'apellido_materno'),
-        ('NOMBRES', 'nombres'), ('C.I.', 'ci'), ('CARGO', 'cargo'),
-        ('FECHA CAMBIO', 'fecha_cambio'), ('NUEVA UNIDAD', 'unidad_destino_nueva'), ('CELULAR', 'celular'),
-    ], datos['form_08'], elaborado_por, fecha_elaboracion)
-
-    elementos += _seccion_nominal(unidad, periodo, 11, [
-        ('GRADO', 'grado'), ('AP. PATERNO', 'apellido_paterno'), ('AP. MATERNO', 'apellido_materno'),
-        ('NOMBRES', 'nombres'), ('C.I.', 'ci'), ('CARGO', 'cargo'),
-        ('FECHA DESTINO', 'fecha_destino'), ('DESTINO ANTERIOR', 'destino_anterior'), ('CELULAR', 'celular'),
-    ], datos['form_11'], elaborado_por, fecha_elaboracion)
-
+    elementos += _seccion_numerica(
+        unidad, periodo, 3, datos['form_03'], elaborado_por, fecha_elaboracion,
+        incluir_servicio=False,
+    )
+    elementos += _seccion_numerica_unidades(
+        unidad, periodo, 4, datos['form_04']['filas'], datos['form_04']['grados_servicio'],
+        elaborado_por, fecha_elaboracion,
+        'SERVIDORES PUBLICOS POLICIALES DE SERVICIO (QUE CUMPLEN FUNCIONES)',
+    )
+    elementos += _seccion_multi_nominal(
+        unidad, periodo, 5, 'RELACION NOMINAL DE PERSONAL EN PROVINCIAS Y FRONTERAS',
+        [('PERSONAL EN PROVINCIAS', _columnas_nominales(COLS_05), datos['form_05']['provincias']),
+         ('PERSONAL EN FRONTERAS', _columnas_nominales(COLS_05), datos['form_05']['fronteras'])],
+        elaborado_por, fecha_elaboracion,
+    )
+    elementos += _seccion_form06(unidad, periodo, datos, elaborado_por, fecha_elaboracion)
+    elementos += _seccion_nominal(
+        unidad, periodo, 7, _columnas_nominales(COLS_07), datos['form_07'],
+        elaborado_por, fecha_elaboracion,
+    )
+    elementos += _seccion_nominal(
+        unidad, periodo, 8, _columnas_nominales(COLS_08), datos['form_08'],
+        elaborado_por, fecha_elaboracion,
+    )
+    elementos += _seccion_multi_nominal(
+        unidad, periodo, 9, 'SERVIDORES REASIGNADOS TRAS DESERCION O SUSPENSION',
+        [('PERIODO SELECCIONADO', _columnas_nominales(COLS_09), datos['form_09']['filas']),
+         ('APLICACION SISPER — MISMO PERIODO', _columnas_nominales(COLS_09), datos['form_09']['filas'])],
+        elaborado_por, fecha_elaboracion,
+    )
+    elementos += _seccion_multi_nominal(
+        unidad, periodo, 10, 'PERSONAL EN DESERCION Y/O DETENCION PREVENTIVA',
+        [('PERIODO SELECCIONADO', _columnas_nominales(COLS_10), datos['form_10']['filas']),
+         ('APLICACION SISPER — MISMO PERIODO', _columnas_nominales(COLS_10), datos['form_10']['filas'])],
+        elaborado_por, fecha_elaboracion,
+    )
+    elementos += _seccion_nominal(
+        unidad, periodo, 11, _columnas_nominales(COLS_11), datos['form_11'],
+        elaborado_por, fecha_elaboracion,
+    )
     elementos += _seccion_form12(unidad, periodo, datos, elaborado_por, fecha_elaboracion)
-    elementos += _seccion_form13(unidad, periodo, datos, elaborado_por, fecha_elaboracion)
+    elementos += _seccion_multi_nominal(
+        unidad, periodo, 13, 'BAJAS DEFINITIVAS, RETIROS, LICENCIAS Y FALLECIMIENTOS',
+        [('BAJAS', _columnas_nominales(COLS_BAJAS), datos['form_13']['bajas']),
+         ('FALLECIDOS', _columnas_nominales(COLS_FALL), datos['form_13']['fallecidos']),
+         ('APLICACION SISPER — BAJAS', _columnas_nominales(COLS_BAJAS), datos['form_13']['bajas']),
+         ('APLICACION SISPER — FALLECIDOS', _columnas_nominales(COLS_FALL), datos['form_13']['fallecidos'])],
+        elaborado_por, fecha_elaboracion,
+    )
+    elementos += _seccion_nominal(
+        unidad, periodo, 14, _columnas_nominales(COLS_14), datos['form_14']['filas'],
+        elaborado_por, fecha_elaboracion,
+    )
+    elementos += _seccion_nominal(
+        unidad, periodo, 15, _columnas_nominales(COLS_15), datos['form_15']['filas'],
+        elaborado_por, fecha_elaboracion,
+    )
+    elementos += _seccion_multi_nominal(
+        unidad, periodo, 16, 'PERSONAL CON SUSPENSION INDEFINIDA',
+        [('SUSPENSION INDEFINIDA', _columnas_nominales(COLS_16), datos['form_16']['filas']),
+         ('APLICACION SISPER', _columnas_nominales(COLS_16), datos['form_16']['filas'])],
+        elaborado_por, fecha_elaboracion,
+    )
+    elementos += _seccion_multi_nominal(
+        unidad, periodo, 17, 'PERSONAL EN DISPONIBILIDAD CATEGORIAS A Y C',
+        [('DISPONIBILIDAD', _columnas_nominales(COLS_17), datos['form_17']['filas']),
+         ('APLICACION SISPER', _columnas_nominales(COLS_17), datos['form_17']['filas'])],
+        elaborado_por, fecha_elaboracion,
+    )
+    elementos += _seccion_multi_nominal(
+        unidad, periodo, 18, 'PERSONAL A DISPOSICION INVESTIGATIVA (FISCALIA - DIDIPI)',
+        [('PERIODO SELECCIONADO', _columnas_nominales(COLS_18), datos['form_18']['filas']),
+         ('APLICACION SISPER', _columnas_nominales(COLS_18), datos['form_18']['filas'])],
+        elaborado_por, fecha_elaboracion,
+    )
 
     doc.build(elementos)
     return response

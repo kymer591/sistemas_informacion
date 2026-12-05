@@ -3,7 +3,7 @@ Exportación de la LISTA DE REVISTA a Excel con el formato oficial
 (réplica de UTEPPI_LISTA_DE_REVISTA_*.xlsx): logos, encabezados verdes,
 numeración verde, totales naranja, firmas y configuración de impresión.
 
-Formularios incluidos: 01, 02, 03, 07, 08, 11, 12 y 13.
+Formularios incluidos: 01 a 18.
 """
 from datetime import date, datetime
 from pathlib import Path
@@ -392,6 +392,52 @@ COLS_FALL = [C_GRADO, C_PAT, C_MAT, C_N1, C_N2, ('C.I.', 'ci', 10, 'center'), C_
              ('N° DE INFORME DE TRABAJO SOCIAL', 'numero_informe', 20, 'center'),
              ('FECHA DEL INFORME', 'fecha_informe', 14, 'center'),
              ('DIR. DPTAL. SALUD QUE REMITE', 'dir_salud', 22, 'center')]
+COLS_05 = [C_GRADO, C_PAT, C_MAT, C_N1, C_N2, C_CI, C_EXP, C_CARGO, C_UDEST]
+COLS_09 = [C_GRADO, C_PAT, C_MAT, C_N1, C_N2, C_CI, C_EXP,
+           ('FECHA DE LA FALTA A SU SERVICIO', 'fecha_falta', 16, 'center'),
+           ('FECHA DE REASIGNACION DE FUNCIONES', 'fecha_reasignacion', 18, 'center'),
+           ('DOCUMENTACION CON LA QUE FUE REASIGNADO', 'documentacion', 25, 'center'),
+           ('FECHA DE NOTIFICACION', 'fecha_notificacion', 16, 'center'),
+           ('DESTINO ACTUAL', 'destino_actual', 18, 'center'),
+           ('ANTERIOR DESTINO', 'destino_anterior', 18, 'center'),
+           ('QUIEN ORDENA', 'quien_ordena', 20, 'center'),
+           ('OBSERVACIONES', 'observaciones', 24, 'center')]
+COLS_10 = [C_GRADO, C_PAT, C_MAT, C_N1, C_N2, C_CI, C_EXP,
+           ('ULTIMO DESTINO', 'ultimo_destino', 18, 'center'),
+           ('DISTRITO', 'distrito', 12, 'center'), ('CAUSAL', 'causal', 18, 'center'),
+           ('FECHA DE LA SITUACION', 'fecha_situacion', 18, 'center'),
+           ('MOTIVO', 'motivo', 22, 'center'), ('MESES ANTERIORES', 'meses_anteriores', 16, 'center'),
+           ('OBS.', 'observaciones', 20, 'center')]
+COLS_14 = [C_GRADO, C_PAT, C_MAT, C_N1, C_N2, C_CI, C_EXP, C_DIR, C_CARGO, C_UDEST,
+           ('NRO. MEM.', 'numero_memorandum', 15, 'center'),
+           ('FECHA VACACION', 'fecha_vacacion', 14, 'center'),
+           ('HASTA FECHA VACACION', 'hasta_fecha_vacacion', 16, 'center'),
+           C_CEL, C_MAIL, C_PROF]
+COLS_15 = [C_GRADO, C_PAT, C_MAT, C_N1, C_N2, C_CI, C_EXP, C_DIR,
+           ('CARGO ANTES DE LA COMISION', 'cargo_antes_comision', 25, 'center'),
+           C_UDEST, ('LUGAR DE COMISION', 'lugar_comision', 22, 'center'),
+           ('FECHA DE LA COMISION', 'fecha_comision', 16, 'center'), C_DANT, C_CEL, C_MAIL,
+           C_PROF, ('OBSERVACIONES', 'observaciones', 22, 'center')]
+COLS_16 = [C_GRADO, C_PAT, C_MAT, C_N1, C_N2, C_CI, C_EXP,
+           ('DESCRIPCION DE LA SUSPENSION', 'situacion', 22, 'center'),
+           ('Nº DE RESOLUCION', 'resolucion', 16, 'center'),
+           ('FECHA DE SUSP. INDEFINIDA', 'fecha_suspension', 18, 'center'),
+           ('Nº MEMORANDUM DE SUSPENSION', 'memorandum', 20, 'center'),
+           ('FECHA DE NOTIFICACION', 'fecha_notificacion', 16, 'center'),
+           ('DPTO. O UNIDAD', 'destino_actual', 18, 'center'),
+           ('AUT. QUE FIRMA', 'quien_ordena', 20, 'center')]
+COLS_17 = [C_GRADO, C_PAT, C_MAT, C_N1, C_N2, C_CI, C_EXP,
+           ('DESCRIPCION DE LA DISPONIBILIDAD', 'descripcion_disponibilidad', 24, 'center'),
+           ('FECHA DE DISPONIBILIDAD', 'fecha_disponibilidad', 18, 'center'),
+           ('NUMERO DE RESOLUCION', 'resolucion', 18, 'center'),
+           ('Nº DE MEMORANDUM', 'memorandum', 18, 'center'),
+           ('DPTO. O UNIDAD QUE EMITE EL MEM.', 'destino_actual', 22, 'center'),
+           ('AUT. QUE FIRMA', 'quien_ordena', 20, 'center'),
+           ('MESES ACTUAL', 'meses_actual', 15, 'center'), ('OBS.', 'observaciones', 20, 'center')]
+COLS_18 = [C_GRADO, C_PAT, C_MAT, C_N1, C_N2, C_CI, C_EXP,
+           ('DOMICILIO', 'direccion', 24, 'center'), ('SITUACION ACTUAL', 'situacion', 22, 'center'),
+           C_UDEST, ('FECHA DE DISPOSICION INVESTIGATIVA', 'fecha_situacion', 22, 'center'),
+           C_DANT, C_CEL, C_MAIL, C_PROF, ('OBSERVACIONES', 'observaciones', 22, 'center')]
 
 FILAS_MIN = 3
 
@@ -523,7 +569,74 @@ def _hoja_form13(wb, datos, unidad, periodo, elab, fecha_elab):
     _merge(ws, fila, 1, ncols, 'FALLECIDOS', _f(bold=True), 'left')
     fila += 1
     fila = _tabla_nominal(ws, fila, COLS_FALL, bloque['fallecidos'], alto_header=51, alto_fila=40)
+    fila += 1
+    _merge(ws, fila, 1, ncols, 'APLICACION SISPER — MISMO PERIODO SELECCIONADO', _f(bold=True), 'left')
+    fila += 1
+    fila = _tabla_nominal(ws, fila, COLS_BAJAS, bloque['bajas'], alto_header=60, alto_fila=40)
+    fila += 1
+    _merge(ws, fila, 1, ncols, 'FALLECIDOS — APLICACION SISPER', _f(bold=True), 'left')
+    fila += 1
+    fila = _tabla_nominal(ws, fila, COLS_FALL, bloque['fallecidos'], alto_header=51, alto_fila=40)
     fin = _pie(ws, fila + 1, unidad, elab, fecha_elab, ncols)
+    _configurar_hoja(ws, ncols, fin)
+    return ws
+
+
+def _hoja_conteo_unidades(wb, nform, titulos, filas, grados, grados_servicio,
+                          unidad, periodo, elab, fecha_elab, incluir_carrera=True):
+    ws = wb.create_sheet(f'FORM-{nform:02d}')
+    cantidad_grados = len(grados) if incluir_carrera else 0
+    cantidad_columnas = cantidad_grados + len(grados_servicio)
+    ncols = cantidad_columnas + 3
+    _anchos_numericos(ws, cantidad_columnas, ancho_det=40)
+    fila = _cabecera(ws, unidad, periodo, nform, titulos, ncols)
+    _encabezado_grados(
+        ws, fila, 'UNIDAD / DESTINO', grados if incluir_carrera else [], grados_servicio
+    )
+    primera = fila + 1
+    fila += 1
+    for numero, registro in enumerate(filas, start=1):
+        _celda(ws, fila, 1, numero, bold=True, fill=VERDE)
+        _celda(ws, fila, 2, registro['unidad'], align='left')
+        valores = (registro.get('carrera', []) if incluir_carrera else []) + registro.get('cantidades', [])
+        if incluir_carrera:
+            valores = registro.get('carrera', []) + registro.get('servicio', [])
+        for indice, valor in enumerate(valores):
+            _celda(ws, fila, 3 + indice, valor, fmt=OCULTAR_CERO)
+        _celda(
+            ws, fila, ncols,
+            f'=SUM({L(3)}{fila}:{L(ncols - 1)}{fila})',
+            bold=True, fill=NARANJA, wrap=False,
+        )
+        fila += 1
+    ultima = fila - 1
+    if ultima < primera:
+        _celda(ws, fila, 1, 1, bold=True, fill=VERDE)
+        _celda(ws, fila, 2, 'SIN NOVEDAD', align='left')
+        for col in range(3, ncols + 1):
+            _celda(ws, fila, col, None)
+        ultima = fila
+        fila += 1
+    _fila_total(ws, fila, 'T O T A L', primera, ultima, cantidad_columnas)
+    fin = _pie(ws, fila + 2, unidad, elab, fecha_elab, ncols)
+    _configurar_hoja(ws, ncols, fin)
+    return ws
+
+
+def _hoja_secciones_nominales(wb, nform, titulos, secciones, unidad, periodo, elab, fecha_elab):
+    ws = wb.create_sheet(f'FORM-{nform:02d}')
+    ncols = max(len(columnas) + 1 for _titulo, columnas, _filas in secciones)
+    for _titulo, columnas, _filas in secciones:
+        _anchos_nominales(ws, columnas)
+    fila = _cabecera(ws, unidad, periodo, nform, titulos, ncols)
+    _etiqueta_direccion(ws, fila, ncols)
+    for titulo, columnas, filas_datos in secciones:
+        if titulo:
+            _merge(ws, fila, 1, ncols, titulo, _f(bold=True), 'left')
+            fila += 1
+        fila = _tabla_nominal(ws, fila, columnas, filas_datos, alto_header=55, alto_fila=33)
+        fila += 1
+    fin = _pie(ws, fila, unidad, elab, fecha_elab, ncols)
     _configurar_hoja(ws, ncols, fin)
     return ws
 
@@ -545,13 +658,98 @@ def generar_excel_lista_revista(datos, usuario, fecha_elaboracion):
                                 'SERVIDORES PÚBLICOS POLICIALES DE CARRERA  (QUE CUMPLEN FUNCIONES)'],
                         datos['form_03'], False, unidad, periodo, elab, fecha_elaboracion)
 
+    _hoja_conteo_unidades(
+        wb, 4,
+        ['CUADRO NUMERICO CLASIFICADO - POR UNIDADES',
+         'SERVIDORES PUBLICOS POLICIALES DE SERVICIO (QUE CUMPLEN FUNCIONES)'],
+        datos['form_04']['filas'], [], datos['form_04']['grados_servicio'],
+        unidad, periodo, elab, fecha_elaboracion, incluir_carrera=False,
+    )
+    _hoja_secciones_nominales(
+        wb, 5, ['RELACION NOMINAL DE SERVIDORES PUBLICOS POLICIALES EN PROVINCIAS Y FRONTERAS'],
+        [
+            ('PERSONAL EN PROVINCIAS', COLS_05, datos['form_05']['provincias']),
+            ('PERSONAL EN FRONTERAS', COLS_05, datos['form_05']['fronteras']),
+        ], unidad, periodo, elab, fecha_elaboracion,
+    )
+    ws06 = wb.create_sheet('FORM-06')
+    ncols06 = 31
+    _anchos_numericos(ws06, 28)
+    fila06 = _cabecera(ws06, unidad, periodo, 6, [
+        'CUADRO NUMERICO DE SERVIDORES PUBLICOS POLICIALES EN PROVINCIAS Y FRONTERAS'
+    ], ncols06)
+    for titulo, clave in [('PERSONAL EN PROVINCIAS', 'provincias'), ('PERSONAL EN FRONTERAS', 'fronteras')]:
+        _merge(ws06, fila06, 1, ncols06, titulo, _f(bold=True, underline=True), 'center')
+        fila06 += 1
+        _encabezado_grados(
+            ws06, fila06, 'DETALLE', datos['form_06']['grados'], datos['form_06']['grados_servicio']
+        )
+        fila06 += 1
+        filas = datos['form_06'][clave]
+        primera = fila06
+        for numero, registro in enumerate(filas, start=1):
+            _celda(ws06, fila06, 1, numero, bold=True, fill=VERDE)
+            _celda(ws06, fila06, 2, registro['unidad'], align='left')
+            for indice, valor in enumerate(registro['carrera'] + registro['servicio']):
+                _celda(ws06, fila06, 3 + indice, valor, fmt=OCULTAR_CERO)
+            _celda(ws06, fila06, ncols06, f'=SUM(C{fila06}:AD{fila06})', bold=True, fill=NARANJA)
+            fila06 += 1
+        if fila06 == primera:
+            _celda(ws06, fila06, 1, 1, bold=True, fill=VERDE)
+            _celda(ws06, fila06, 2, 'SIN NOVEDAD', align='left')
+            for col in range(3, ncols06 + 1):
+                _celda(ws06, fila06, col, None)
+            fila06 += 1
+        _fila_total(ws06, fila06, 'T O T A L', primera, fila06 - 1, 28)
+        fila06 += 2
+    fin06 = _pie(ws06, fila06, unidad, elab, fecha_elaboracion, ncols06)
+    _configurar_hoja(ws06, ncols06, fin06)
+
     _hoja_nominal(wb, 7, ['CUADRO DEMOSTRATIVO DE ALTAS (POR CAMBIO DE DESTINO A LA UNIDAD)'],
                   COLS_07, datos['form_07'], unidad, periodo, elab, fecha_elaboracion)
     _hoja_nominal(wb, 8, ['CUADRO DEMOSTRATIVO DE BAJAS (POR CAMBIO DE DESTINO DE LA UNIDAD)'],
                   COLS_08, datos['form_08'], unidad, periodo, elab, fecha_elaboracion,
                   etiqueta_direccion=False)
+    _hoja_secciones_nominales(
+        wb, 9, ['SERVIDORES PUBLICOS POLICIALES REASIGNADOS DESPUES DE DESERCION Y/O SUSPENSION'],
+        [('PERIODO SELECCIONADO', COLS_09, datos['form_09']['filas']),
+         ('APLICACION SISPER — MISMO PERIODO', COLS_09, datos['form_09']['filas'])],
+        unidad, periodo, elab, fecha_elaboracion,
+    )
+    _hoja_secciones_nominales(
+        wb, 10, ['SERVIDORES PUBLICOS POLICIALES EN DESERCION Y/O DETENCION PREVENTIVA'],
+        [('PERIODO SELECCIONADO', COLS_10, datos['form_10']['filas']),
+         ('APLICACION SISPER — MISMO PERIODO', COLS_10, datos['form_10']['filas'])],
+        unidad, periodo, elab, fecha_elaboracion,
+    )
     _hoja_nominal(wb, 11, ['CUADRO DEMOSTRATIVO DE LOS SERVIDORES PUBLICOS POLICIALES  POR GRADO JERARQUICO'],
                   COLS_11, datos['form_11'], unidad, periodo, elab, fecha_elaboracion)
     _hoja_form12(wb, datos, unidad, periodo, elab, fecha_elaboracion)
     _hoja_form13(wb, datos, unidad, periodo, elab, fecha_elaboracion)
+    _hoja_secciones_nominales(
+        wb, 14, ['CUADRO DEMOSTRATIVO DE SERVIDORES PUBLICOS POLICIALES EN VACACION'],
+        [('', COLS_14, datos['form_14']['filas'])], unidad, periodo, elab, fecha_elaboracion,
+    )
+    _hoja_secciones_nominales(
+        wb, 15, ['SERVIDORES PUBLICOS POLICIALES EN COMISION E ITEM 0 (CAT. "D")'],
+        [('', COLS_15, datos['form_15']['filas'])], unidad, periodo, elab, fecha_elaboracion,
+    )
+    _hoja_secciones_nominales(
+        wb, 16, ['CUADRO DEMOSTRATIVO DE SERVIDORES PUBLICOS POLICIALES CON SUSPENSION INDEFINIDA'],
+        [('SUSPENSION INDEFINIDA', COLS_16, datos['form_16']['filas']),
+         ('APLICACION SISPER — MISMO PERIODO', COLS_16, datos['form_16']['filas'])],
+        unidad, periodo, elab, fecha_elaboracion,
+    )
+    _hoja_secciones_nominales(
+        wb, 17, ['SERVIDORES PUBLICOS POLICIALES EN DISPONIBILIDAD A Y C'],
+        [('DISPONIBILIDAD', COLS_17, datos['form_17']['filas']),
+         ('APLICACION SISPER — MISMO PERIODO', COLS_17, datos['form_17']['filas'])],
+        unidad, periodo, elab, fecha_elaboracion,
+    )
+    _hoja_secciones_nominales(
+        wb, 18, ['SERVIDORES PUBLICOS POLICIALES A DISPOSICION INVESTIGATIVA (FISCALIA - DIDIPI)'],
+        [('PERIODO SELECCIONADO', COLS_18, datos['form_18']['filas']),
+         ('APLICACION SISPER — MISMO PERIODO', COLS_18, datos['form_18']['filas'])],
+        unidad, periodo, elab, fecha_elaboracion,
+    )
     return wb

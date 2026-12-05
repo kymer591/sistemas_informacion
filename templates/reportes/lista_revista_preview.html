@@ -39,11 +39,11 @@
             <div class="mt-2 d-flex gap-2">
                 <a href="{% url 'reportes:exportar_lista_revista_excel' %}?unidad={{ unidad_sel }}&fecha_inicio={{ fecha_inicio }}&fecha_fin={{ fecha_fin }}"
                    class="btn btn-success btn-sm">
-                    Descargar Excel (8 hojas)
+                    Descargar Excel (18 formularios)
                 </a>
                 <a href="{% url 'reportes:exportar_lista_revista_pdf' %}?unidad={{ unidad_sel }}&fecha_inicio={{ fecha_inicio }}&fecha_fin={{ fecha_fin }}"
                    class="btn btn-danger btn-sm">
-                    Descargar PDF (8 secciones)
+                    Descargar PDF (18 formularios)
                 </a>
             </div>
             {% endif %}
@@ -96,8 +96,21 @@
     </div>
 
     <div class="panel-card mb-3">
-        <div class="panel-header">FORM-02 — Sección B: Personal que NO cumple funciones</div>
+        <div class="panel-header">FORM-02 — Personal que cumple y no cumple funciones</div>
         <div class="panel-body p-0">
+            <h6 class="p-2 mb-0">Sección A — Personal que cumple funciones</h6>
+            <div style="overflow-x:auto;">
+            <table class="table summary-table mb-0">
+                <thead><tr><th>Cargo</th>{% for g in datos.form_02.grados %}<th>{{ g }}</th>{% endfor %}{% for g in datos.form_02.grados_servicio %}<th>{{ g }}</th>{% endfor %}<th>Total</th></tr></thead>
+                <tbody>
+                    {% for fila in datos.form_02.seccion_a.filas %}
+                    <tr><td>{{ fila.cargo }}</td>{% for c in fila.carrera %}<td>{{ c }}</td>{% endfor %}{% for c in fila.servicio %}<td>{{ c }}</td>{% endfor %}<td>{{ fila.total }}</td></tr>
+                    {% empty %}<tr><td colspan="28" class="text-center text-muted">SIN NOVEDAD</td></tr>{% endfor %}
+                    <tr class="fw-bold"><td>SUBTOTAL A</td>{% for t in datos.form_02.seccion_a.total_carrera %}<td>{{ t }}</td>{% endfor %}{% for t in datos.form_02.seccion_a.total_servicio %}<td>{{ t }}</td>{% endfor %}<td>{{ datos.form_02.seccion_a.total_general }}</td></tr>
+                </tbody>
+            </table>
+            </div>
+            <h6 class="p-2 mb-0">Sección B — Personal que no cumple funciones</h6>
             <table class="table summary-table mb-0">
                 <thead>
                     <tr><th>Situación</th><th>Cantidad</th></tr>
@@ -109,6 +122,7 @@
                     <tr><td colspan="2" class="text-center text-muted py-3">Sin novedad</td></tr>
                     {% endfor %}
                     <tr class="fw-bold"><td>SUBTOTAL B</td><td>{{ datos.form_02.seccion_b.total }}</td></tr>
+                    <tr class="fw-bold"><td>TOTAL GENERAL</td><td>{{ datos.form_02.total_general }}</td></tr>
                 </tbody>
             </table>
         </div>
@@ -228,6 +242,138 @@
                     <tr><td colspan="4" class="text-center text-muted py-3">SIN NOVEDAD</td></tr>
                     {% endif %}
                 </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel-card mb-3">
+        <div class="panel-header">FORM-03 — Personal de carrera que cumple funciones</div>
+        <div class="panel-body p-0" style="overflow-x:auto;">
+            <table class="table summary-table mb-0">
+                <thead><tr><th>Cargo</th>{% for g in datos.form_03.grados %}<th>{{ g }}</th>{% endfor %}<th>Total</th></tr></thead>
+                <tbody>
+                    {% for fila in datos.form_03.filas %}
+                    <tr><td>{{ fila.cargo }}</td>{% for c in fila.carrera %}<td>{{ c }}</td>{% endfor %}<td>{{ fila.total }}</td></tr>
+                    {% empty %}<tr><td colspan="14" class="text-center text-muted">SIN NOVEDAD</td></tr>{% endfor %}
+                    <tr class="fw-bold"><td>TOTAL</td>{% for t in datos.form_03.total_carrera %}<td>{{ t }}</td>{% endfor %}<td>{{ datos.form_03.total_general }}</td></tr>
+                </tbody>
+            </table>
+            {% if datos.form_03.grados_sin_columna %}
+            <div class="text-warning p-2">Grados sin columna oficial: {{ datos.form_03.grados_sin_columna|join:", " }}</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="panel-card mb-3">
+        <div class="panel-header">FORM-04 — Personal de servicio por destino</div>
+        <div class="panel-body p-0" style="overflow-x:auto;">
+            <table class="table summary-table mb-0">
+                <thead><tr><th>Unidad / destino</th>{% for g in datos.form_04.grados_servicio %}<th>{{ g }}</th>{% endfor %}<th>Total</th></tr></thead>
+                <tbody>
+                    {% for f in datos.form_04.filas %}
+                    <tr><td>{{ f.unidad }}</td>{% for c in f.cantidades %}<td>{{ c }}</td>{% endfor %}<td>{{ f.total }}</td></tr>
+                    {% empty %}<tr><td colspan="30" class="text-center text-muted">SIN NOVEDAD</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel-card mb-3">
+        <div class="panel-header">FORM-05 — Relación nominal en provincias y fronteras</div>
+        <div class="panel-body">
+            <h6>Personal en provincias</h6>
+            {% for f in datos.form_05.provincias %}
+            <p class="mb-1">{{ f.grado }} {{ f.apellido_paterno }} {{ f.apellido_materno }} {{ f.nombres }} — CI {{ f.ci }} — {{ f.cargo_actual }} — {{ f.unidad_destino }}</p>
+            {% empty %}<p class="text-muted">Sin novedad</p>{% endfor %}
+            <h6 class="mt-3">Personal en fronteras</h6>
+            {% for f in datos.form_05.fronteras %}
+            <p class="mb-1">{{ f.grado }} {{ f.apellido_paterno }} {{ f.apellido_materno }} {{ f.nombres }} — CI {{ f.ci }} — {{ f.cargo_actual }} — {{ f.unidad_destino }}</p>
+            {% empty %}<p class="text-muted">Sin novedad</p>{% endfor %}
+        </div>
+    </div>
+
+    <div class="panel-card mb-3">
+        <div class="panel-header">FORM-06 — Conteo en provincias y fronteras</div>
+        <div class="panel-body p-0" style="overflow-x:auto;">
+            <h6>Provincias</h6>
+            <table class="table summary-table mb-3">
+                <thead><tr><th>Unidad</th>{% for g in datos.form_06.grados %}<th>{{ g }}</th>{% endfor %}{% for g in datos.form_06.grados_servicio %}<th>{{ g }}</th>{% endfor %}<th>Total</th></tr></thead>
+                <tbody>{% for f in datos.form_06.provincias %}<tr><td>{{ f.unidad }}</td>{% for c in f.carrera %}<td>{{ c }}</td>{% endfor %}{% for c in f.servicio %}<td>{{ c }}</td>{% endfor %}<td>{{ f.total }}</td></tr>{% empty %}<tr><td colspan="30">SIN NOVEDAD</td></tr>{% endfor %}</tbody>
+            </table>
+            <h6>Fronteras</h6>
+            <table class="table summary-table mb-0">
+                <thead><tr><th>Unidad</th>{% for g in datos.form_06.grados %}<th>{{ g }}</th>{% endfor %}{% for g in datos.form_06.grados_servicio %}<th>{{ g }}</th>{% endfor %}<th>Total</th></tr></thead>
+                <tbody>{% for f in datos.form_06.fronteras %}<tr><td>{{ f.unidad }}</td>{% for c in f.carrera %}<td>{{ c }}</td>{% endfor %}{% for c in f.servicio %}<td>{{ c }}</td>{% endfor %}<td>{{ f.total }}</td></tr>{% empty %}<tr><td colspan="30">SIN NOVEDAD</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel-card mb-3">
+        <div class="panel-header">FORM-09 — Reasignados después de deserción o suspensión</div>
+        <div class="panel-body p-0">
+            <table class="table summary-table mb-0">
+                <thead><tr><th>Grado</th><th>Nombre</th><th>Fecha reasignación</th><th>Documento</th><th>Destino actual</th><th>Observaciones</th></tr></thead>
+                <tbody>{% for f in datos.form_09.filas %}<tr><td>{{ f.grado }}</td><td>{{ f.apellido_paterno }} {{ f.apellido_materno }} {{ f.nombres }}</td><td>{{ f.fecha_reasignacion }}</td><td>{{ f.documentacion }}</td><td>{{ f.destino_actual }}</td><td>{{ f.observaciones }}</td></tr>{% empty %}<tr><td colspan="6">SIN NOVEDAD</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel-card mb-3">
+        <div class="panel-header">FORM-10 — Deserción y/o detención preventiva</div>
+        <div class="panel-body p-0">
+            <table class="table summary-table mb-0">
+                <thead><tr><th>Grado</th><th>Nombre</th><th>CI</th><th>Último destino</th><th>Distrito</th><th>Causal</th><th>Motivo</th></tr></thead>
+                <tbody>{% for f in datos.form_10.filas %}<tr><td>{{ f.grado }}</td><td>{{ f.apellido_paterno }} {{ f.apellido_materno }} {{ f.nombres }}</td><td>{{ f.ci }}</td><td>{{ f.ultimo_destino }}</td><td>{{ f.distrito }}</td><td>{{ f.causal }}</td><td>{{ f.motivo }}</td></tr>{% empty %}<tr><td colspan="7">SIN NOVEDAD</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel-card mb-3">
+        <div class="panel-header">FORM-14 — Personal en vacaciones</div>
+        <div class="panel-body p-0">
+            <table class="table summary-table mb-0">
+                <thead><tr><th>Grado</th><th>Nombre</th><th>Cargo</th><th>Memorándum</th><th>Desde</th><th>Hasta</th></tr></thead>
+                <tbody>{% for f in datos.form_14.filas %}<tr><td>{{ f.grado }}</td><td>{{ f.apellido_paterno }} {{ f.apellido_materno }} {{ f.nombres }}</td><td>{{ f.cargo }}</td><td>{{ f.numero_memorandum }}</td><td>{{ f.fecha_vacacion }}</td><td>{{ f.hasta_fecha_vacacion }}</td></tr>{% empty %}<tr><td colspan="6">SIN NOVEDAD</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel-card mb-3">
+        <div class="panel-header">FORM-15 — Comisiones e ítem 0</div>
+        <div class="panel-body p-0">
+            <table class="table summary-table mb-0">
+                <thead><tr><th>Grado</th><th>Nombre</th><th>Cargo antes</th><th>Unidad destino</th><th>Lugar</th><th>Fecha</th><th>Observaciones</th></tr></thead>
+                <tbody>{% for f in datos.form_15.filas %}<tr><td>{{ f.grado }}</td><td>{{ f.apellido_paterno }} {{ f.apellido_materno }} {{ f.nombres }}</td><td>{{ f.cargo_antes_comision }}</td><td>{{ f.unidad_destino }}</td><td>{{ f.lugar_comision }}</td><td>{{ f.fecha_comision }}</td><td>{{ f.observaciones }}</td></tr>{% empty %}<tr><td colspan="7">SIN NOVEDAD</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel-card mb-3">
+        <div class="panel-header">FORM-16 — Suspensión indefinida</div>
+        <div class="panel-body p-0">
+            <table class="table summary-table mb-0">
+                <thead><tr><th>Grado</th><th>Nombre</th><th>Descripción</th><th>Resolución</th><th>Memorándum</th><th>Unidad</th></tr></thead>
+                <tbody>{% for f in datos.form_16.filas %}<tr><td>{{ f.grado }}</td><td>{{ f.apellido_paterno }} {{ f.apellido_materno }} {{ f.nombres }}</td><td>{{ f.situacion }}</td><td>{{ f.resolucion }}</td><td>{{ f.memorandum }}</td><td>{{ f.destino_actual }}</td></tr>{% empty %}<tr><td colspan="6">SIN NOVEDAD</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel-card mb-3">
+        <div class="panel-header">FORM-17 — Disponibilidad categorías A y C</div>
+        <div class="panel-body p-0">
+            <table class="table summary-table mb-0">
+                <thead><tr><th>Grado</th><th>Nombre</th><th>Descripción</th><th>Resolución</th><th>Memorándum</th><th>Unidad</th><th>Observaciones</th></tr></thead>
+                <tbody>{% for f in datos.form_17.filas %}<tr><td>{{ f.grado }}</td><td>{{ f.apellido_paterno }} {{ f.apellido_materno }} {{ f.nombres }}</td><td>{{ f.descripcion_disponibilidad }}</td><td>{{ f.resolucion }}</td><td>{{ f.memorandum }}</td><td>{{ f.destino_actual }}</td><td>{{ f.observaciones }}</td></tr>{% empty %}<tr><td colspan="7">SIN NOVEDAD</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel-card mb-3">
+        <div class="panel-header">FORM-18 — A disposición investigativa (Fiscalía / DIDIPI)</div>
+        <div class="panel-body p-0">
+            <table class="table summary-table mb-0">
+                <thead><tr><th>Grado</th><th>Nombre</th><th>CI</th><th>Situación</th><th>Unidad destino</th><th>Celular</th><th>Correo</th></tr></thead>
+                <tbody>{% for f in datos.form_18.filas %}<tr><td>{{ f.grado }}</td><td>{{ f.apellido_paterno }} {{ f.apellido_materno }} {{ f.nombres }}</td><td>{{ f.ci }}</td><td>{{ f.situacion }}</td><td>{{ f.unidad_destino }}</td><td>{{ f.celular }}</td><td>{{ f.correo }}</td></tr>{% empty %}<tr><td colspan="7">SIN NOVEDAD</td></tr>{% endfor %}</tbody>
             </table>
         </div>
     </div>
