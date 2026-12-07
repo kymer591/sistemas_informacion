@@ -244,13 +244,15 @@
                             </button>
                         </li>
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="tab-antecedentes-btn" data-bs-toggle="pill" data-bs-target="#tab-antecedentes" type="button" role="tab" aria-selected="false"> Antecedentes <span class="badge bg-light text-dark ms-1">{{ persona.sanciones_aplicadas.count|add:persona.felicitaciones_aplicadas.count }}</span>
+                            <button class="nav-link" id="tab-antecedentes-btn" data-bs-toggle="pill" data-bs-target="#tab-antecedentes" type="button" role="tab" aria-selected="false"> Antecedentes <span class="badge bg-light text-dark ms-1">{% if user.puede_gestionar_sanciones %}{{ persona.sanciones_aplicadas.count|add:persona.felicitaciones_aplicadas.count }}{% else %}{{ persona.felicitaciones_aplicadas.count }}{% endif %}</span>
                             </button>
                         </li>
+                        {% if user.puede_aprobar_permisos %}
                         <li class="nav-item" role="presentation">
                             <button class="nav-link" id="tab-permisos-btn" data-bs-toggle="pill" data-bs-target="#tab-permisos" type="button" role="tab" aria-selected="false"> Permisos <span class="badge bg-light text-dark ms-1">{{ persona.permisos.count }}</span>
                             </button>
                         </li>
+                        {% endif %}
                         {% if user.puede_crear and not user.es_administrador %}
                         <li class="nav-item" role="presentation">
                             <button class="nav-link" id="tab-documentos-btn" data-bs-toggle="pill" data-bs-target="#tab-documentos" type="button" role="tab" aria-selected="false"> Documentos QR <span class="badge bg-light text-dark ms-1">{{ persona.documentos.count }}</span>
@@ -442,6 +444,7 @@
                         </div>
                     </div>
 
+                    {% if user.puede_gestionar_sanciones %}
                     <!-- Sanciones -->
                     <div class="panel-card mb-3" style="border-left:3px solid #dc3545;">
                         <div class="panel-header">
@@ -494,6 +497,7 @@
                             {% endif %}
                         </div>
                     </div>
+                    {% endif %}
 
                     <!-- Felicitaciones -->
                     <div class="panel-card mb-3" style="border-left:3px solid #f59e0b;">
@@ -541,6 +545,7 @@
                 </div>
 
                 <!-- 4. PESTAÃ‘A PERMISOS -->
+                {% if user.puede_aprobar_permisos %}
                 <div class="tab-pane fade" id="tab-permisos" role="tabpanel">
                     <div class="panel-card mb-3">
                         <div class="panel-header">
@@ -599,6 +604,7 @@
                         </div>
                     </div>
                 </div>
+                {% endif %}
 
                 <!-- 5. PESTAÃ‘A DOCUMENTOS OFICIALES -->
                 {% if user.puede_crear %}

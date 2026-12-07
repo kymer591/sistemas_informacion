@@ -5,11 +5,17 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from catalogos.models import Grado, TipoEstado, Unidad
+from catalogos.models import Grado, TipoEstado, TipoSancion, Unidad
 from core.models import Usuario
 from documentos.models import FirmaFirmante
 from .forms import PersonalPolicialForm, ProfesionPersonalForm
-from .models import DestinoPolicial, PersonalPolicial, ProfesionPersonal
+from .models import (
+    DestinoPolicial,
+    PersonalPolicial,
+    PermisoLicencia,
+    ProfesionPersonal,
+    SancionAplicada,
+)
 
 
 class PersonalPolicialAdminTests(TestCase):
@@ -377,3 +383,80 @@ class PersonalAutocompleteTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, 'Ana Mamani')
+
+    def test_solicitudes_generales_requieren_rol_de_gestion_y_mis_solicitudes_son_personales(self):
+        propia = PermisoLicencia.objects.create(
+            personal=self.persona,
+            tipo_permiso='personal',
+            fecha_inicio=date(2025, 1, 1),
+            fecha_fin=date(2025, 1, 1),
+            motivo='Solicitud propia',
+        )
+        ajena = PermisoLicencia.objects.create(
+            personal=self.otra_persona,
+            tipo_permiso='personal',
+            fecha_inicio=date(2025, 1, 2),
+            fecha_fin=date(2025, 1, 2),
+            motivo='Solicitud de otra persona',
+        )
+        self.consulta.personal = self.persona
+        self.consulta.save(update_fields=['personal'])
+        self.client.force_login(self.consulta)
+
+        self.assertEqual(self.client.get(reverse('permiso_list')).status_code, 403)
+        self.assertEqual(
+            self.client.get(reverse('permiso_detail', args=[ajena.pk])).status_code,
+            403,
+        )
+        propias = self.client.get(reverse('mis_solicitudes'))
+        self.assertEqual(propias.status_code, 200)
+        self.assertEqual(
+            list(propias.context['permisos'].values_list('pk', flat=True)),
+            [propia.pk],
+        )
+        perfil = self.client.get(reverse('personal_detail', args=[self.persona.pk]))
+        self.assertNotContains(perfil, 'tab-permisos-btn')
+
+        self.client.force_login(self.oficial)
+        self.assertEqual(self.client.get(reverse('permiso_list')).status_code, 200)
+        self.assertEqual(
+            self.client.get(reverse('permiso_detail', args=[ajena.pk])).status_code,
+            200,
+        )
+
+    def test_sanciones_se_limitan_a_roles_de_gestion_en_perfil_y_antecedentes(self):
+        tipo_sancion = TipoSancion.objects.create(nombre='Arresto', gravedad='leve')
+        sancion = SancionAplicada.objects.create(
+            personal=self.persona,
+            tipo_sancion=tipo_sancion,
+            fecha_sancion=date(2025, 1, 2),
+            fecha_inicio=date(2025, 1, 2),
+            motivo='Motivo disciplinario confidencial',
+        )
+        self.client.force_login(self.consulta)
+
+        perfil = self.client.get(reverse('personal_detail', args=[self.persona.pk]))
+        self.assertEqual(perfil.status_code, 200)
+        self.assertEqual(perfil.context['user'].rol, 'usuario_autorizado')
+        self.assertFalse(perfil.context['user'].puede_gestionar_sanciones())
+        self.assertNotContains(perfil, 'Motivo disciplinario confidencial')
+        self.assertNotContains(perfil, 'Sanciones Aplicadas')
+        kardex = self.client.get(reverse('kardex_list', args=[self.persona.pk]))
+        self.assertNotContains(kardex, 'Motivo disciplinario confidencial')
+        self.assertEqual(
+            self.client.get(
+                reverse('antecedentes_personal', args=[self.persona.pk])
+            ).status_code,
+            403,
+        )
+
+        self.client.force_login(self.oficial)
+        perfil_oficial = self.client.get(reverse('personal_detail', args=[self.persona.pk]))
+        self.assertContains(perfil_oficial, 'Motivo disciplinario confidencial')
+        kardex_oficial = self.client.get(reverse('kardex_list', args=[self.persona.pk]))
+        self.assertContains(kardex_oficial, 'Motivo disciplinario confidencial')
+        antecedentes = self.client.get(
+            reverse('antecedentes_personal', args=[self.persona.pk])
+        )
+        self.assertEqual(antecedentes.status_code, 200)
+        self.assertEqual(antecedentes.context['sanciones'].get().pk, sancion.pk)

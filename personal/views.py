@@ -12,7 +12,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.urls import reverse, reverse_lazy
 from django.views.generic import ListView, CreateView, UpdateView, DeleteView, DetailView
 from django.utils import timezone
-from django.db.models import BooleanField, Case, Count, Exists, Max, OuterRef, Q, Value, When
+from django.db.models import BooleanField, Case, Count, Exists, Max, OuterRef, Prefetch, Q, Value, When
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect
 from .models import PersonalPolicial, PermisoLicencia, SancionAplicada, FelicitacionAplicada, KardexDigital, DestinoPolicial, BajaPersonal, Fallecimiento
@@ -268,16 +268,22 @@ class PersonalDetailView(UsuarioAutorizadoRequiredMixin, DetailView):
     context_object_name = 'persona'
 
     def get_queryset(self):
-        return PersonalPolicial.objects.select_related(
+        kardex = KardexDigital.objects.all()
+        if not self.request.user.puede_gestionar_sanciones():
+            kardex = kardex.exclude(tipo_registro='sancion')
+        queryset = PersonalPolicial.objects.select_related(
             'grado', 'cargo', 'unidad', 'estado_actual'
         ).prefetch_related(
             'profesiones',
             'destinos__unidad_destino',
-            'kardex',
-            'sanciones_aplicadas__tipo_sancion',
+            Prefetch('kardex', queryset=kardex),
             'felicitaciones_aplicadas__tipo_felicitacion',
-            'permisos'
         )
+        if self.request.user.puede_aprobar_permisos():
+            queryset = queryset.prefetch_related('permisos')
+        if self.request.user.puede_gestionar_sanciones():
+            queryset = queryset.prefetch_related('sanciones_aplicadas__tipo_sancion')
+        return queryset
 
 
 class PersonalDeleteView(BitacoraMixin, PuedeEliminarMixin, DeleteView):
@@ -298,7 +304,10 @@ class KardexPersonalListView(UsuarioAutorizadoRequiredMixin, ListView):
 
     def get_queryset(self):
         personal_id = self.kwargs['personal_id']
-        return KardexDigital.objects.filter(personal_id=personal_id)
+        queryset = KardexDigital.objects.filter(personal_id=personal_id)
+        if not self.request.user.puede_gestionar_sanciones():
+            queryset = queryset.exclude(tipo_registro='sancion')
+        return queryset
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -355,7 +364,7 @@ class KardexCreateView(BitacoraMixin, PuedeCrearMixin, CreateView):
 # VISTAS PARA PERMISOS
 # ==========================================
 
-class PermisoListView(UsuarioAutorizadoRequiredMixin, ListView):
+class PermisoListView(PuedeAprobarPermisosMixin, ListView):
     model = PermisoLicencia
     template_name = 'personal/permiso_list.html'
     context_object_name = 'permisos'
@@ -411,7 +420,7 @@ class PermisoAprobarView(PuedeAprobarPermisosMixin, UpdateView):
         return reverse_lazy('permiso_list')
 
 
-class PermisoDetailView(UsuarioAutorizadoRequiredMixin, DetailView):
+class PermisoDetailView(PuedeAprobarPermisosMixin, DetailView):
     model = PermisoLicencia
     template_name = 'personal/permiso_detail.html'
     context_object_name = 'permiso'
@@ -1152,7 +1161,7 @@ class MiSolicitudCreateView(LoginRequiredMixin, CreateView):
         return super().form_valid(form)
 
 
-class AntecedentesPersonalView(UsuarioAutorizadoRequiredMixin, DetailView):
+class AntecedentesPersonalView(PuedeGestionarSancionesMixin, DetailView):
     model = PersonalPolicial
     pk_url_kwarg = 'personal_id'
     template_name = 'personal/antecedentes.html'
