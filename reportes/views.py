@@ -134,10 +134,7 @@ def _find_pg_dump():
 @login_required
 @require_POST
 def descargar_backup_base_datos(request):
-    if not (
-        request.user.es_administrador()
-        or request.user.es_oficial_administrativo()
-    ):
+    if not request.user.es_administrador():
         raise PermissionDenied
 
     database_settings = connections['default'].settings_dict

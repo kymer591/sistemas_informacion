@@ -11,6 +11,7 @@ from documentos.models import FirmaFirmante
 from .forms import PersonalPolicialForm, ProfesionPersonalForm
 from .models import (
     DestinoPolicial,
+    KardexDigital,
     PersonalPolicial,
     PermisoLicencia,
     ProfesionPersonal,
@@ -171,6 +172,91 @@ class PersonalAutocompleteTests(TestCase):
         self.assertEqual(ids_base, [self.otra_persona.pk])
         self.assertEqual(ids_destino, [self.persona.pk])
 
+    def test_usuario_autorizado_solo_consulta_su_kardex_y_destinos(self):
+        destino_propio = DestinoPolicial.objects.create(
+            personal=self.persona,
+            tipo_destino='asignacion',
+            unidad_destino=self.unidad,
+            lugar_destino=self.unidad.nombre,
+            fecha_inicio=date.today(),
+            activo=True,
+            descripcion='Destino propio.',
+        )
+        destino_ajeno = DestinoPolicial.objects.create(
+            personal=self.otra_persona,
+            tipo_destino='asignacion',
+            unidad_destino=self.unidad,
+            lugar_destino=self.unidad.nombre,
+            fecha_inicio=date.today(),
+            activo=True,
+            descripcion='Destino ajeno.',
+        )
+        KardexDigital.objects.create(
+            personal=self.persona,
+            tipo_registro='ingreso',
+            fecha_registro=date(2010, 1, 1),
+            descripcion='Kardex propio.',
+            registrado_por=self.admin,
+        )
+        KardexDigital.objects.create(
+            personal=self.otra_persona,
+            tipo_registro='ingreso',
+            fecha_registro=date(2010, 1, 1),
+            descripcion='Kardex ajeno.',
+            registrado_por=self.admin,
+        )
+        self.consulta.personal = self.persona
+        self.consulta.save(update_fields=['personal'])
+        self.client.force_login(self.consulta)
+
+        self.assertEqual(
+            self.client.get(reverse('kardex_list', args=[self.persona.pk])).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(reverse('kardex_list', args=[self.otra_persona.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse('destino_personal_list', args=[self.persona.pk])
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse('destino_personal_list', args=[self.otra_persona.pk])
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(reverse('destino_detail', args=[destino_propio.pk])).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(reverse('destino_detail', args=[destino_ajeno.pk])).status_code,
+            404,
+        )
+        for route in (
+            reverse('destino_list'),
+            reverse('destino_unidad_personal_list', args=[self.unidad.pk]),
+            reverse('destino_lugar_personal_list') + '?lugar=Unidad+Uno',
+        ):
+            with self.subTest(route=route):
+                self.assertEqual(self.client.get(route).status_code, 403)
+
+        self.client.force_login(self.oficial)
+        self.assertEqual(
+            self.client.get(
+                reverse('destino_personal_list', args=[self.otra_persona.pk])
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(reverse('destino_detail', args=[destino_ajeno.pk])).status_code,
+            200,
+        )
+
     def test_personal_no_puede_tener_menos_de_18_anios(self):
         hoy = date.today()
         try:
@@ -266,6 +352,45 @@ class PersonalAutocompleteTests(TestCase):
             profesion.respaldo_documento.name.endswith('.pdf')
             for profesion in self.persona.profesiones.all()
         ))
+
+    def test_usuario_autorizado_solo_descarga_respaldo_profesional_propio(self):
+        profesion_propia = ProfesionPersonal.objects.create(
+            personal=self.persona,
+            nombre='Profesión propia',
+        )
+        profesion_propia.respaldo_documento.save(
+            'propio.pdf',
+            SimpleUploadedFile('propio.pdf', b'%PDF-1.4\npropio'),
+        )
+        profesion_ajena = ProfesionPersonal.objects.create(
+            personal=self.otra_persona,
+            nombre='Profesión ajena',
+        )
+        profesion_ajena.respaldo_documento.save(
+            'ajeno.pdf',
+            SimpleUploadedFile('ajeno.pdf', b'%PDF-1.4\najeno'),
+        )
+        self.consulta.personal = self.persona
+        self.consulta.save(update_fields=['personal'])
+        self.client.force_login(self.consulta)
+
+        propia = self.client.get(
+            reverse(
+                'descargar_respaldo_profesiones',
+                args=[self.persona.pk, profesion_propia.pk],
+            )
+        )
+        self.assertEqual(propia.status_code, 200)
+        self.assertTrue(b''.join(propia.streaming_content).startswith(b'%PDF-1.4'))
+        self.assertEqual(
+            self.client.get(
+                reverse(
+                    'descargar_respaldo_profesiones',
+                    args=[self.otra_persona.pk, profesion_ajena.pk],
+                )
+            ).status_code,
+            403,
+        )
 
     def test_edicion_conserva_el_pdf_existente_si_no_se_reemplaza(self):
         profesion = ProfesionPersonal.objects.create(
@@ -414,8 +539,10 @@ class PersonalAutocompleteTests(TestCase):
             list(propias.context['permisos'].values_list('pk', flat=True)),
             [propia.pk],
         )
-        perfil = self.client.get(reverse('personal_detail', args=[self.persona.pk]))
-        self.assertNotContains(perfil, 'tab-permisos-btn')
+        self.assertEqual(
+            self.client.get(reverse('personal_detail', args=[self.persona.pk])).status_code,
+            403,
+        )
 
         self.client.force_login(self.oficial)
         self.assertEqual(self.client.get(reverse('permiso_list')).status_code, 200)
@@ -433,14 +560,12 @@ class PersonalAutocompleteTests(TestCase):
             fecha_inicio=date(2025, 1, 2),
             motivo='Motivo disciplinario confidencial',
         )
+        self.consulta.personal = self.persona
+        self.consulta.save(update_fields=['personal'])
         self.client.force_login(self.consulta)
 
         perfil = self.client.get(reverse('personal_detail', args=[self.persona.pk]))
-        self.assertEqual(perfil.status_code, 200)
-        self.assertEqual(perfil.context['user'].rol, 'usuario_autorizado')
-        self.assertFalse(perfil.context['user'].puede_gestionar_sanciones())
-        self.assertNotContains(perfil, 'Motivo disciplinario confidencial')
-        self.assertNotContains(perfil, 'Sanciones Aplicadas')
+        self.assertEqual(perfil.status_code, 403)
         kardex = self.client.get(reverse('kardex_list', args=[self.persona.pk]))
         self.assertNotContains(kardex, 'Motivo disciplinario confidencial')
         self.assertEqual(
@@ -460,3 +585,29 @@ class PersonalAutocompleteTests(TestCase):
         )
         self.assertEqual(antecedentes.status_code, 200)
         self.assertEqual(antecedentes.context['sanciones'].get().pk, sancion.pk)
+
+    def test_usuario_autorizado_no_accede_a_listados_o_detalles_globales(self):
+        self.client.force_login(self.consulta)
+
+        urls = [
+            reverse('personal_list'),
+            reverse('personal_detail', args=[self.persona.pk]),
+            reverse('antecedentes_buscar'),
+            reverse('felicitacion_list'),
+            reverse('felicitacion_detail', args=[1]),
+            reverse('baja_list'),
+            reverse('fallecimiento_list'),
+        ]
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 403)
+
+        self.client.force_login(self.oficial)
+        for name in (
+            'personal_list',
+            'felicitacion_list',
+            'baja_list',
+            'fallecimiento_list',
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 200)

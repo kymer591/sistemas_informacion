@@ -15,20 +15,24 @@
                class="btn btn-success btn-sm">Descargar Excel general
                 <span class="badge bg-white text-success ms-1">{{ total_filtrado }}</span>
             </a>
-            <form method="post" action="{% url 'reportes:descargar_backup_base_datos' %}"
-                  onsubmit="return confirm('El respaldo contiene información sensible. ¿Desea generarlo y descargarlo?');">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-outline-dark btn-sm"
-                       onclick="this.disabled=true; this.textContent='Generando respaldo...'; this.form.submit();">
-                   Descargar respaldo BD
-                </button>
-            </form>
+            {% if user.es_administrador %}
+                <form method="post" action="{% url 'reportes:descargar_backup_base_datos' %}"
+                      onsubmit="return confirm('El respaldo contiene información sensible. ¿Desea generarlo y descargarlo?');">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-dark btn-sm"
+                           onclick="this.disabled=true; this.textContent='Generando respaldo...'; this.form.submit();">
+                       Descargar respaldo BD
+                    </button>
+                </form>
+            {% endif %}
         </div>
     </div>
-    <p class="small text-muted mb-3">
+    {% if user.es_administrador %}
+        <p class="small text-muted mb-3">
         El respaldo se descarga en formato PostgreSQL. Las fotos y documentos subidos no están incluidos.
         Guárdelo en una ubicación segura.
-    </p>
+        </p>
+    {% endif %}
 
     <!-- Filtros -->
     <div class="card shadow-sm mb-4">

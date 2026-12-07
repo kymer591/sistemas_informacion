@@ -80,6 +80,12 @@ class AutocompletePersonalMixin:
         return form
 
 
+def _puede_consultar_personal(user, personal_id):
+    return user.puede_editar() or (
+        user.puede_consultar() and user.personal_id == personal_id
+    )
+
+
 @login_required
 @require_GET
 def buscar_personal(request):
@@ -128,7 +134,7 @@ def buscar_personal(request):
 
 @login_required
 def descargar_respaldo_profesiones(request, pk, profesion_id):
-    if not request.user.puede_consultar():
+    if not _puede_consultar_personal(request.user, pk):
         raise PermissionDenied
     profesion = get_object_or_404(
         ProfesionPersonal,
@@ -183,7 +189,7 @@ class ProfesionesPersonalMixin:
         return response
 
 
-class PersonalListView(UsuarioAutorizadoRequiredMixin, ListView):
+class PersonalListView(OficialAdministrativoRequiredMixin, ListView):
     model = PersonalPolicial
     template_name = 'personal/personal_list.html'
     context_object_name = 'personal'
@@ -262,7 +268,7 @@ class PersonalUpdateView(ProfesionesPersonalMixin, BitacoraMixin, PuedeEditarMix
     success_url = reverse_lazy('personal_list')
 
 
-class PersonalDetailView(UsuarioAutorizadoRequiredMixin, DetailView):
+class PersonalDetailView(OficialAdministrativoRequiredMixin, DetailView):
     model = PersonalPolicial
     template_name = 'personal/personal_detail.html'
     context_object_name = 'persona'
@@ -304,6 +310,8 @@ class KardexPersonalListView(UsuarioAutorizadoRequiredMixin, ListView):
 
     def get_queryset(self):
         personal_id = self.kwargs['personal_id']
+        if not _puede_consultar_personal(self.request.user, personal_id):
+            raise PermissionDenied
         queryset = KardexDigital.objects.filter(personal_id=personal_id)
         if not self.request.user.puede_gestionar_sanciones():
             queryset = queryset.exclude(tipo_registro='sancion')
@@ -473,7 +481,7 @@ class SancionDetailView(PuedeGestionarSancionesMixin, DetailView):
 # VISTAS PARA FELICITACIONES
 # ==========================================
 
-class FelicitacionListView(UsuarioAutorizadoRequiredMixin, ListView):
+class FelicitacionListView(OficialAdministrativoRequiredMixin, ListView):
     model = FelicitacionAplicada
     template_name = 'personal/felicitacion_list.html'
     context_object_name = 'felicitaciones'
@@ -518,7 +526,7 @@ class FelicitacionUpdateView(BitacoraMixin, PuedeEditarMixin, AutocompletePerson
     success_url = reverse_lazy('felicitacion_list')
 
 
-class FelicitacionDetailView(UsuarioAutorizadoRequiredMixin, DetailView):
+class FelicitacionDetailView(OficialAdministrativoRequiredMixin, DetailView):
     model = FelicitacionAplicada
     template_name = 'personal/felicitacion_detail.html'
     context_object_name = 'felicitacion'
@@ -528,7 +536,7 @@ class FelicitacionDetailView(UsuarioAutorizadoRequiredMixin, DetailView):
 # VISTAS PARA DESTINOS
 # ==========================================
 
-class DestinoListView(UsuarioAutorizadoRequiredMixin, ListView):
+class DestinoListView(OficialAdministrativoRequiredMixin, ListView):
     model = Unidad
     template_name = 'personal/destino_list.html'
     context_object_name = 'unidades'
@@ -633,7 +641,7 @@ class DestinoListView(UsuarioAutorizadoRequiredMixin, ListView):
         return context
 
 
-class DestinoUnidadPersonalListView(UsuarioAutorizadoRequiredMixin, ListView):
+class DestinoUnidadPersonalListView(OficialAdministrativoRequiredMixin, ListView):
     model = DestinoPolicial
     template_name = 'personal/destino_unidad_personal_list.html'
     context_object_name = 'destinos'
@@ -714,7 +722,7 @@ class DestinoUnidadPersonalListView(UsuarioAutorizadoRequiredMixin, ListView):
         return context
 
 
-class DestinoLugarPersonalListView(UsuarioAutorizadoRequiredMixin, ListView):
+class DestinoLugarPersonalListView(OficialAdministrativoRequiredMixin, ListView):
     model = DestinoPolicial
     template_name = 'personal/destino_unidad_personal_list.html'
     context_object_name = 'destinos'
@@ -752,8 +760,11 @@ class DestinoPersonalListView(UsuarioAutorizadoRequiredMixin, ListView):
     context_object_name = 'destinos'
 
     def get_queryset(self):
+        personal_id = self.kwargs['personal_id']
+        if not _puede_consultar_personal(self.request.user, personal_id):
+            raise PermissionDenied
         return DestinoPolicial.objects.filter(
-            personal_id=self.kwargs['personal_id']
+            personal_id=personal_id
         ).select_related('unidad_destino')
 
     def get_context_data(self, **kwargs):
@@ -816,6 +827,14 @@ class DestinoDetailView(UsuarioAutorizadoRequiredMixin, DetailView):
     model = DestinoPolicial
     template_name = 'personal/destino_detail.html'
     context_object_name = 'destino'
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.puede_editar():
+            return queryset
+        if not self.request.user.puede_consultar():
+            return queryset.none()
+        return queryset.filter(personal_id=self.request.user.personal_id)
 
 
 class DestinoDeleteView(BitacoraMixin, PuedeEliminarMixin, DeleteView):
@@ -1208,7 +1227,7 @@ class BajaCreateView(BitacoraMixin, PuedeCrearMixin, CreateView):
         return reverse_lazy('personal_detail', kwargs={'pk': self.persona.pk})
 
 
-class BajaListView(UsuarioAutorizadoRequiredMixin, ListView):
+class BajaListView(OficialAdministrativoRequiredMixin, ListView):
     model = BajaPersonal
     template_name = 'personal/baja_list.html'
     context_object_name = 'bajas'
@@ -1248,7 +1267,7 @@ class FallecimientoCreateView(BitacoraMixin, PuedeCrearMixin, CreateView):
         return reverse_lazy('personal_detail', kwargs={'pk': self.persona.pk})
 
 
-class FallecimientoListView(UsuarioAutorizadoRequiredMixin, ListView):
+class FallecimientoListView(OficialAdministrativoRequiredMixin, ListView):
     model = Fallecimiento
     template_name = 'personal/fallecimiento_list.html'
     context_object_name = 'fallecimientos'

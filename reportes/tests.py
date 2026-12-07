@@ -49,12 +49,16 @@ class BackupBaseDatosTests(TestCase):
     def setUp(self):
         self.url = reverse('reportes:descargar_backup_base_datos')
 
-    def test_reporte_muestra_el_boton_de_respaldo_a_personal_administrativo(self):
+    def test_reporte_muestra_el_boton_de_respaldo_solo_al_administrador(self):
         self.client.force_login(self.oficial)
 
         response = self.client.get(reverse('reportes:reporte_personal'))
 
         self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, self.url)
+
+        self.client.force_login(self.administrador)
+        response = self.client.get(reverse('reportes:reporte_personal'))
         self.assertContains(response, self.url)
 
     def _fake_pg_dump(self, command, **kwargs):
@@ -85,17 +89,14 @@ class BackupBaseDatosTests(TestCase):
             ).exists()
         )
 
-    @override_settings(PG_DUMP_PATH='pg_dump')
     @patch('reportes.views.subprocess.run')
-    def test_oficial_administrativo_puede_descargar_el_respaldo(self, run_pg_dump):
-        run_pg_dump.side_effect = self._fake_pg_dump
+    def test_oficial_administrativo_no_puede_descargar_el_respaldo(self, run_pg_dump):
         self.client.force_login(self.oficial)
 
         response = self.client.post(self.url)
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(b''.join(response.streaming_content), b'fake postgres backup')
-        self.assertFalse(os.path.exists(self.fake_backup_path))
+        self.assertEqual(response.status_code, 403)
+        run_pg_dump.assert_not_called()
 
     @patch('reportes.views.subprocess.run')
     def test_usuario_sin_rol_administrativo_no_puede_descargar_respaldo(self, run_pg_dump):
